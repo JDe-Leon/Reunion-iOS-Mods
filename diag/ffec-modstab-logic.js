@@ -1,0 +1,413 @@
+/* iOS "Mods" tab — port of the Android ffec-mods-tab (ffec-mods.js ~7266-7847).
+ * Tab: Privacy (13) dropped from the Settings window's tab list, a NEW tab MODS (100) appended at the end (below
+ * Chat Settings). Page: MODS is shown as the Game page (presenter told GAME); the Game page's own sections are hidden
+ * and one copy per mod of its "Auto-convert" section (pfb_out_game_option_section_weapon) is shown instead. Any other
+ * tab puts the Game page back. Switch flips (SwitchButton.<Start>b__22_0) write Documents/ffec/ffec-features.json.
+ * Assumes makeIl2 + __MAP (ffec-namemap-modstab.json) defined above. All Unity work runs on the main thread (hooks,
+ * or the CanvasUpdateRegistry.PerformUpdate per-frame pump). */
+(function modstab() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(modstab, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base, il2 = makeIl2(base, __MAP);
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-modstab.log';
+  try { var mk = new NativeFunction(Module.findGlobalExportByName('mkdir'), 'int', ['pointer', 'int']); mk(Memory.allocUtf8String(HOME + '/Documents'), 0x1ff); mk(Memory.allocUtf8String(GD), 0x1ff); } catch (e) {}
+  var nlog = 0;
+  function mlog(s) { if (nlog++ > 400) return; try { send(s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+
+  var MODS = 100, GAME = 0, PRIVACY = 13;
+  var ITEMS = [
+    { key: 'iconrows', title: 'Buff/Debuff Icons', label: 'Show all icons',
+      desc: 'Every buff and debuff at once, 7 to a row, up to 3 rows, instead of 6 at a time. From the next fight.' },
+    { key: 'bufftimers', title: 'Buff/Debuff Icons', sub: true, label: 'Countdown on icons (timers)',
+      desc: 'A seconds countdown on each buff, debuff and status icon for its last 9 seconds.' },
+    { key: 'atbeven', title: 'ATB Segments', label: 'Even ATB segments',
+      desc: 'Extra ATB (from memoria etc.) gets segments as wide as the normal ones; shows up to 10. From the next fight.' },
+    { key: 'lbskip', title: 'Animation Skips', label: 'Limit Break skip button',
+      desc: 'Solo fights: a skip button on your limit breaks. Races to the final hit, shows it and its damage, then ends.' },
+    { key: 'bossskip', title: 'Animation Skips', sub: true, label: 'Enemy Skill skip button',
+      desc: 'Solo fights: a skip button on boss skills. Races to the last hit, shows it and its damage, then ends.' },
+    { key: 'turbo', kind: 'stepper', title: 'Battle Turbo', label: 'Battle speed',
+      desc: 'Solo fights run faster on top of the game\'s own speed button, from x1 (normal speed) to x3. From the next fight.' },
+    { key: 'drawoutfit', title: 'Draw Intro Outfit', label: 'Matching outfit + sword', excl: 'drawoutfitmix',
+      desc: 'Draw intros show the swordsman in a random outfit holding that outfit\'s own sword.' },
+    { key: 'drawoutfitmix', title: 'Draw Intro Outfit', sub: true, label: 'Random outfit + sword', def: false, excl: 'drawoutfit',
+      desc: 'A random outfit and a random sword, picked separately. Only one of these two can be on.' },
+    { key: 'drawch_cloud', title: 'Draw Intro Swordsman', label: 'Cloud',
+      desc: 'Who fights in the draw intro: one of the characters switched on here, picked at random each time (all off: Cloud), in one of his outfits with the sword set above.' },
+    { key: 'drawch_zack', title: 'Draw Intro Swordsman', sub: true, label: 'Zack', def: false, desc: 'Zack in one of his outfits.' },
+    { key: 'drawch_ysephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Young Sephiroth', def: false, desc: 'Sephiroth (Shinra\'s Hero) in one of his outfits.' },
+    { key: 'drawch_sephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Sephiroth', def: false, desc: 'Sephiroth (Original) in one of his outfits.' },
+    { key: 'drawch_angeal', title: 'Draw Intro Swordsman', sub: true, label: 'Angeal', def: false, desc: 'Angeal in one of his outfits.' },
+    { key: 'drawch_glenn', title: 'Draw Intro Swordsman', sub: true, label: 'Glenn', def: false, desc: 'Glenn in one of his outfits, with his axe.' },
+    { key: 'drawch_matt', title: 'Draw Intro Swordsman', sub: true, label: 'Matt', def: false, desc: 'Matt in one of his outfits.' },
+    { key: 'stampsheetskip', title: 'Stamp Sheet', label: 'Skip to the final stamp',
+      desc: 'Tap the screen while the stamp sheet after a draw is stamping: it races to the last stamp.' },
+    { key: 'noticesnew', title: 'Notices', label: 'Open only for new notices',
+      desc: 'The notices window opens by itself after login only when there\'s a notice you haven\'t read. The notices button still opens it.' },
+    { key: 'fastdl', title: 'Downloads', label: 'Fast downloads',
+      desc: 'Up to 32 downloads at once instead of 8 while the game starts up. From the next time the game starts.' },
+    { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
+      desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' }
+  ];
+  function readFeat() { try { return JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) { return {}; } }
+  function writeFeat(k, v) { var j = readFeat(); if (j[k] === v) return; j[k] = v; try { var f = new File(FF, 'w'); f.write(JSON.stringify(j, null, 2)); f.close(); mlog(k + ' -> ' + v); } catch (e) { mlog('write: ' + e); }
+    if (globalThis.ffecOnFlag) try { globalThis.ffecOnFlag(k, v); } catch (e) { mlog('onFlag ' + k + ': ' + e); } }
+  function isOn(j, it) { return it.def === false ? j[it.key] === true : j[it.key] !== false; }
+
+  // ---- native calls (instance: this, ...args, MI; statics this-less) ----
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+  var V2 = ['float', 'float'], V3 = ['float', 'float', 'float'], R4 = ['float', 'float', 'float', 'float'], P = 'pointer';
+  var F = {
+    toStr: il2.cls('System.Char').method('ToString', 0).fn(),
+    concat: new NativeFunction(il2.cls('System.String').method('Concat', 2).addr, P, [P, P, P]),
+    inst: nf(0x7066ea4, P, [P, P, P]),                 // Object.Instantiate(Object, Transform)  static
+    alive: nf(0x70664ec, 'bool', [P, P]),              // Object.op_Implicit                     static
+    getName: nf(0x70666b4, P, [P, P]), setName: nf(0x7066774, 'void', [P, P, P]),
+    child: nf(0x7072008, P, [P, 'int', P]), nChild: nf(0x7071900, 'int', [P, P]), parent: nf(0x706f3fc, P, [P, P]),
+    go: nf(0x7060b10, P, [P, P]),                      // Component.get_gameObject
+    tr: nf(0x7060ad0, P, [P, P]),                      // Component.get_transform
+    active: nf(0x7062834, 'void', [P, 'bool', P]), activeSelf: nf(0x7062884, 'bool', [P, P]), activeH: nf(0x70628c4, 'bool', [P, P]),
+    goComp: nf(0x7062008, P, [P, P, P]),               // GameObject.GetComponent(string)
+    enabled: nf(0x70609d0, 'void', [P, 'bool', P]),    // Behaviour.set_enabled
+    setText: nf(0x6fa02c0, 'void', [P, P, P]), prefH: nf(0x6fa3474, 'float', [P, P]),
+    swState: nf(0x8f6050, 'void', [P, 'bool', 'bool', P]),
+    rect: nf(0x706dbfc, R4, [P, P]),
+    getSD: nf(0x706e08c, V2, [P, P]), setSD: nf(0x706e134, 'void', [P, V2, P]),
+    getAP: nf(0x706df40, V2, [P, P]), setAP: nf(0x706dfe8, 'void', [P, V2, P]),
+    getLP: nf(0x706e364, V3, [P, P]), setLP: nf(0x706e460, 'void', [P, V3, P]),
+    pos: nf(0x706f694, V3, [P, P]), lossy: nf(0x7071c24, V3, [P, P]), pivot: nf(0x706e1d8, V2, [P, P]),
+    lePref: nf(0x7292b20, 'void', [P, 'float', P]), leMinH: nf(0x7292a00, 'float', [P, P]), leSetMin: nf(0x7292a08, 'void', [P, 'float', P]),
+    rebuild: nf(0x7293888, 'void', [P, P]),            // LayoutRebuilder.ForceRebuildLayoutImmediate  static
+    srContent: nf(0x729d6f4, P, [P, P])
+  };
+  function ok(p) { return !!p && !p.isNull(); }
+  function sstr(j) { var o = null; for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = F.toStr(c, NULL); o = o ? F.concat(o, one, NULL) : one; } return o; }
+  function alive(o) { return ok(o) && !!F.alive(o, NULL); }
+  function nm(t) { return il2.readStr(F.getName(t, NULL)) || ''; }
+  function goOf(t) { return F.go(t, NULL); }
+  function comp(t, type) { var c = F.goComp(goOf(t), sstr(type), NULL); return ok(c) ? c : null; }
+  function kids(t) { var o = [], n = F.nChild(t, NULL); for (var i = 0; i < n; i++) o.push(F.child(t, i, NULL)); return o; }
+  function child(t, path) {
+    var parts = path.split('/');
+    for (var i = 0; i < parts.length && t; i++) { var hit = null, ks = kids(t); for (var c = 0; c < ks.length && !hit; c++) if (nm(ks[c]) === parts[i]) hit = ks[c]; t = hit; }
+    return t;
+  }
+  function setText(t, s) {
+    if (!t) return;
+    var ad = comp(t, 'TextMeshProLocalizeTextAdapter'); if (ad) F.enabled(ad, 0, NULL);   // keep localisation off our text
+    var tm = comp(t, 'TextMeshProUGUI'); if (tm) F.setText(tm, sstr(s), NULL);
+  }
+  function rectH(t) { try { return F.rect(t, NULL)[3]; } catch (e) { return -1; } }
+  function setH(le, h) { if (!le) return; F.lePref(le, h, NULL); try { if (F.leMinH(le, NULL) > h) F.leSetMin(le, h, NULL); } catch (e) {} }
+
+  // ================= tab: Privacy out, Mods appended (in place, same length) =================
+  function rewrite(h) {
+    var n = h.add(0x18).readU32(), d = h.add(0x20), v = [], hasGame = false;
+    for (var i = 0; i < n; i++) { var x = d.add(i * 4).readS32(); if (x === MODS) return; if (x === GAME) hasGame = true; v.push(x); }
+    var p = v.indexOf(PRIVACY); if (!hasGame || p < 0) return;
+    v.splice(p, 1); v.push(MODS);
+    for (i = 0; i < n; i++) d.add(i * 4).writeS32(v[i]);
+    mlog('tabs -> ' + JSON.stringify(v));
+  }
+  var pres = null, page = null, want = false, ours = {}, switches = {}, syncing = false, modsOn = false, leaveAt = 0, fitAt = 0, fixes = 0;
+  [0x1705434, 0x170612c].forEach(function (r, i) { HOOK.attach(base.add(r), { onEnter: function (a) {
+    try { rewrite(a[1]); } catch (e) { mlog('rewrite err ' + e); }
+    if (i === 0) { want = false; modsOn = false; page = null; volTpl = null; }
+  } }); });
+  var stAddr = base.add(0x170140c), stOrig = new NativeFunction(stAddr, 'void', [P, 'int', P]);
+  HOOK.replace(stAddr, new NativeCallback(function (self, type, mi) {
+    if (type !== MODS) { stOrig(self, type, mi); return; }
+    try { F.setText(self.add(0x20).readPointer(), sstr('Mods'), NULL); } catch (e) { mlog('label err ' + e); }
+  }, 'void', [P, 'int', P]));
+  HOOK.attach(base.add(0x1705dec), { onEnter: function (a) { if (a[3].toInt32() === MODS) a[3] = ptr(GAME); } });
+  HOOK.attach(base.add(0x170c26c), { onEnter: function (a) {
+    var to = a[1].and(0xffffffff).toInt32(), from = a[1].shr(32).toInt32();
+    if (from === MODS) a[1] = ptr(GAME).shl(32).or(to);
+  } });
+  HOOK.attach(base.add(0x1701d10), { onEnter: function (a) { if (want && a[1].toInt32() === GAME) a[1] = ptr(MODS); } });
+
+  // the page on screen: the active Game page under the window's current layout
+  function livePage() {
+    if (!alive(pres)) return null;
+    var view = pres.add(0x88).readPointer(); if (!alive(view)) return null;            // _view
+    var lay = view.add(0x40).readPointer(); if (!alive(lay)) return null;              // CurrentLayoutContent
+    var par = lay.add(0x20).readPointer(); if (!alive(par)) return null;               // _mainContentParent
+    var ks = kids(par);
+    for (var i = 0; i < ks.length; i++) if (F.activeH(goOf(ks[i]), NULL) && comp(ks[i], 'OptionMainContentGame')) return ks[i];
+    return null;
+  }
+  function scroller() { try { var lay = pres.add(0x88).readPointer().add(0x40).readPointer(); var sr = lay.add(0x38).readPointer(); return alive(sr) ? sr : null; } catch (e) { return null; } }
+
+  // ================= rows =================
+  var DESC = 'pfb_out_game_option_parts_section_content/Content/SectionDescription', BAR = 'pfb_out_game_option_parts_section_title/BackGround',
+      NAME = 'pfb_out_game_option_parts_section_content/Content/pfb_out_game_title_label_b/TitleText',
+      TITLE = 'pfb_out_game_option_parts_section_title/BackGround/TitleText';
+  // a sub row: no title bar, shorter by the bar's room; text block moved to the top, switch kept beside it
+  var subLogs = 0;
+  function subRow(t) {
+    var title = child(t, 'pfb_out_game_option_parts_section_title'), cont = child(t, 'pfb_out_game_option_parts_section_content'), swT = child(t, 'pfb_out_game_toggle_switch_button');
+    if (!title || !cont || !swT) { mlog('sub row: parts missing'); return; }
+    var cut = -F.getAP(cont, NULL)[1];
+    var swOff = F.getLP(swT, NULL)[1] - F.getLP(cont, NULL)[1];
+    var h0 = rectH(t), h1 = h0 - cut;
+    setH(comp(t, 'LayoutElement'), h1);
+    var sd = F.getSD(t, NULL); F.setSD(t, [sd[0], sd[1] - cut], NULL);
+    F.active(goOf(title), 0, NULL);
+    var ap = F.getAP(cont, NULL); F.setAP(cont, [ap[0], ap[1] + cut], NULL);
+    var lp = F.getLP(swT, NULL); F.setLP(swT, [lp[0], F.getLP(cont, NULL)[1] + swOff, lp[2]], NULL);
+    if (subLogs++ < 2) mlog('sub row: h ' + Math.round(h0) + ' -> ' + Math.round(rectH(t)) + ' (cut ' + cut + ')');
+  }
+  // spacing: the game's own description-to-next gap (Game page: weapon section's description to the next bar)
+  var refGap = null, gapLogs = 0;
+  function wTop(t) { var p = F.pos(t, NULL), pv = F.pivot(t, NULL), sy = F.lossy(t, NULL)[1]; return p[1] + (1 - pv[1]) * rectH(t) * sy; }
+  function descBottom(t) { var sy = F.lossy(t, NULL)[1], tm = comp(t, 'TextMeshProUGUI'); var th = tm ? F.prefH(tm, NULL) : rectH(t); return wTop(t) - th * sy; }
+  function setSecH(t, h) {
+    var top0 = (1 - F.pivot(t, NULL)[1]) * rectH(t), ks = kids(t).map(function (k) { return { k: k, off: F.getLP(k, NULL)[1] - top0 }; });
+    setH(comp(t, 'LayoutElement'), h);
+    var sd = F.getSD(t, NULL); F.setSD(t, [sd[0], sd[1] + (h - rectH(t))], NULL);
+    var top1 = (1 - F.pivot(t, NULL)[1]) * rectH(t);
+    ks.forEach(function (x) { var lp = F.getLP(x.k, NULL); F.setLP(x.k, [lp[0], top1 + x.off, lp[2]], NULL); });
+  }
+  function measureRef(pg) {
+    if (refGap !== null) return;
+    var a = child(pg, 'pfb_out_game_option_section_weapon'), b = child(pg, 'pfb_out_game_option_section_dialog_display');
+    if (!a || !b || !child(a, DESC) || !child(b, BAR)) { mlog('gaps: game sections not found'); return; }
+    var sy = F.lossy(a, NULL)[1], g = (descBottom(child(a, DESC)) - wTop(child(b, BAR))) / sy;
+    refGap = g >= 10 && g <= 80 ? g : 33;
+    mlog('gaps: game gap ' + Math.round(g) + (refGap !== g ? ' (not laid out, 33 used)' : ''));
+  }
+  function evenGaps(o) {
+    if (refGap === null || o.gapsDone) return;
+    o.gapsDone = true;
+    var ch = [];
+    for (var i = 0; i + 1 < o.list.length; i++) {
+      var t = o.list[i].t, nx = o.list[i + 1].t;
+      var d = child(t, DESC), nt = child(nx, o.list[i + 1].it.sub ? NAME : BAR); if (!d || !nt) continue;
+      var gap = (descBottom(d) - wTop(nt)) / F.lossy(t, NULL)[1];
+      ch.push({ t: t, h: rectH(t) + (refGap - gap), gap: gap, k: o.list[i].it.key });
+    }
+    if (ch.some(function (x) { return Math.abs(x.gap) > 400; })) { o.gapsDone = false; if (gapLogs++ < 4) mlog('gaps: not laid out yet'); return; }
+    ch.forEach(function (x) { setSecH(x.t, x.h); });
+    if (gapLogs++ < 2) mlog('gaps: ' + ch.map(function (x) { return x.k + ' ' + Math.round(x.gap) + '->' + Math.round(refGap); }).join(', '));
+  }
+  function build(pg) {
+    var key = pg.toString(); if (ours[key]) return ours[key];
+    var tpl = child(pg, 'pfb_out_game_option_section_weapon'); if (!tpl) { mlog('no section to copy'); return null; }
+    try { measureRef(pg); } catch (e) { mlog('gaps ref: ' + e); }
+    var list = [];
+    ITEMS.forEach(function (it) {
+      if (it.kind === 'stepper') {
+        try { var ms = makeStepper(pg, it); if (ms) { setText(child(ms.t, TITLE), it.title); setText(child(ms.t, NAME), it.label); setText(child(ms.t, DESC), it.desc); list.push({ t: ms.t, go: goOf(ms.t), sw: null, it: it, al: ms.al }); } }
+        catch (e) { mlog('stepper ' + it.key + ': ' + (e.stack || e)); }
+        return;
+      }
+      try {
+        var t = F.inst(tpl, pg, NULL);                        // Transform in -> Transform clone, under the page
+        F.setName(goOf(t), sstr('ffec-mod-' + it.key), NULL);
+        setText(child(t, TITLE), it.title);
+        if (it.sub) try { subRow(t); } catch (e) { mlog('sub row ' + it.key + ': ' + e); }
+        setText(child(t, NAME), it.label);
+        setText(child(t, DESC), it.desc);
+        var swT = child(t, 'pfb_out_game_toggle_switch_button'), sw = swT ? comp(swT, 'SwitchButton') : null;
+        if (sw) switches[sw.toString()] = it.key; else mlog('row ' + it.key + ': no switch');
+        list.push({ t: t, go: goOf(t), sw: sw, it: it });
+      } catch (e) { mlog('row ' + it.key + ': ' + (e.stack || e)); }
+    });
+    mlog('built ' + list.length + ' rows');
+    return (ours[key] = { list: list, hidden: [] });
+  }
+  // ================= Battle Turbo: the Sound tab's volume row (title, name, description, - / + and a slider) =================
+  // Command.UI.NumericStepper, percent 100..300 in steps of 25, shown as "x1.00".."x3.00"; saved as "turbo" (1..3)
+  var NS = { setup: nf(0x7b31e4, 'void', [P, 'bool', 'int64', 'int64', 'int64', 'int64', 'int64', 'int64', 'bool', 'int', 'bool', P]),
+    setSel: nf(0x7b3f70, 'void', [P, 'int64', P]), refresh: nf(0x7b3b84, 'void', [P, P]), enable: nf(0x7b3db0, 'void', [P, 'bool', P]),
+    setupEvent: nf(0x7b3444, 'void', [P, P]) };
+  var NSK = il2.cls('Command.UI.NumericStepper'), NS_MI = NSK.method('Setup', 9).methodInfo(NSK.klass());
+  var NSO = { selText: 0x28, maxText: 0x30, minText: 0x38, step: 0xa8, selMax: 0xb8, iSelMax: 0xe8, iSel: 0xf8, sel: 0x100, events: 0x108 };
+  var steppers = {}, volTpl = null, lateSt = null, lateAt = 0;
+  function rpVal(rp) { return ok(rp) ? rp.add(0x10).readS64().toNumber() : 0; }   // ReactiveProperty<long>.value
+  function fmtX(c) { return 'x' + (c / 100).toFixed(2); }
+  function stepperShow(st, late) {
+    try {
+      var c = late ? rpVal(st.h.add(NSO.sel).readPointer()) : rpVal(st.h.add(NSO.iSel).readPointer()) * st.h.add(NSO.step).readS64().toNumber();
+      if (!(c >= 100)) return;
+      [[NSO.selText, fmtX(c)], [NSO.maxText, fmtX(300)], [NSO.minText, fmtX(100)]].forEach(function (x) { var tm = st.h.add(x[0]).readPointer(); if (alive(tm)) F.setText(tm, sstr(x[1]), NULL); });
+      if (!syncing) { var v = Math.round(c / 25) / 4; if (Number(readFeat()[st.it.key] || 1) !== v) writeFeat(st.it.key, v); }
+    } catch (e) { mlog('stepper show: ' + e); }
+  }
+  function volumeTemplate() {
+    volTpl = null;                                       // looked up fresh for every build: a row kept from an earlier
+                                                         // Settings window is freed memory (Instantiate faulted -> soft lock)
+    var find = function (root) { var hit = null; (function walk(t, d) { if (hit || d > 4) return; var ks = kids(t); for (var i = 0; i < ks.length && !hit; i++) { if (nm(ks[i]) === 'pfb_out_game_option_section_volume') hit = ks[i]; else walk(ks[i], d + 1); } })(root, 0); return hit; };
+    try {
+      var view = pres.add(0x88).readPointer();
+      [0x18, 0x20].forEach(function (off) { if (volTpl) return; var l = view.add(off).readPointer(); if (!alive(l)) return; var par = l.add(0x20).readPointer(); if (alive(par)) { var h = find(par); if (h) volTpl = h; } });
+    } catch (e) { mlog('stepper: page search ' + e); }
+    if (volTpl) { mlog('stepper: volume row from the Sound page'); return volTpl; }
+    // no Sound page made yet: the window's own Sound page PREFAB. presenter._optionContentDictionary (+0x80) is a
+    // Command.SerializableDictionary<OptionContentType, OptionContentSet>: _keyValuePairs (+0x10) = List<struct {int Key;
+    // OptionContentSet Value}> (16-byte entries); OptionContentSet.mainContentPrefab (+0x10) = the page prefab component.
+    try {
+      var dict = pres.add(0x80).readPointer(), list = ok(dict) ? dict.add(0x10).readPointer() : NULL;
+      var items = ok(list) ? list.add(0x10).readPointer() : NULL, n = ok(list) ? list.add(0x18).readS32() : 0;
+      for (var i = 0; i < n && i < 32 && !volTpl; i++) {
+        var at = items.add(0x20 + i * 16); if (at.readS32() !== 1) continue;          // OptionContentType.Sound
+        var set = at.add(8).readPointer(), pf = ok(set) ? set.add(0x10).readPointer() : NULL;
+        if (alive(pf)) { var h = find(F.tr(pf, NULL)); if (h) volTpl = h; }
+      }
+    } catch (e) { mlog('stepper: prefab search ' + e); }
+    mlog(volTpl ? 'stepper: volume row from the Sound page prefab' : 'stepper: no volume row found (Sound page or prefab)');
+    return volTpl;
+  }
+  function makeStepper(pg, it) {
+    var tpl = volumeTemplate(); if (!tpl) return null;
+    var t = F.inst(tpl, pg, NULL), g = goOf(t);
+    F.setName(g, sstr('ffec-mod-' + it.key), NULL); F.active(g, 1, NULL);
+    var mute = child(t, 'pfb_out_game_toggle_icon_button'); if (mute) F.active(goOf(mute), 0, NULL);
+    // the volume block holds two rows (BGM, then Sound Effects/Voices: _1 parts) - only the first is kept
+    var seen = {};
+    kids(t).forEach(function (k) { var kn = nm(k); if (seen[kn] || /_1$/.test(kn)) F.active(goOf(k), 0, NULL); seen[kn] = true; });
+    var stT = child(t, 'pfb_out_game_parts_numeric_stepper'), st = stT ? comp(stT, 'NumericStepper') : null;
+    if (!st) { mlog('stepper: no NumericStepper in the volume row'); F.active(g, 0, NULL); return null; }
+    steppers[st.toString()] = it;
+    var cur = Math.round(Math.min(3, Math.max(1, Number(readFeat()[it.key]) || 1)) * 4) * 25;
+    syncing = true;
+    try { NS.setup(st, 1, 300, cur, 100, 25, 0, 0, 0, 999, 0, NS_MI); } finally { syncing = false; }
+    if (st.add(NSO.selMax).readS64().toNumber() < 300) {           // pickable up to the max, as on the Sound tab
+      st.add(NSO.selMax).writeS64(300); st.add(NSO.iSelMax).writeS64(12);
+      syncing = true; try { NS.setSel(st, cur, NULL); NS.refresh(st, NULL); } finally { syncing = false; }
+    }
+    NS.enable(st, 1, NULL);
+    var ed = st.add(NSO.events).readPointer(), n0 = ok(ed) ? ed.add(0x28).readS32() : 0;
+    if (!n0) { NS.setupEvent(st, NULL); mlog('stepper: events wired'); }
+    stepperShow({ h: st, it: it });
+    mlog('stepper: ' + it.key + ' row made, x' + (cur / 100) + ' (events ' + n0 + ')');
+    var dn = st.add(0x20).readPointer();                         // _downButton (the minus)
+    var cont = child(t, 'pfb_out_game_option_parts_section_content');
+    var al = { mute: mute, minus: alive(dn) ? F.tr(dn, NULL) : null, cont: cont, inner: cont ? child(cont, 'Content') : null,
+               lab: child(t, 'pfb_out_game_option_parts_section_content/Content/pfb_out_game_title_label_b'), desc: child(t, DESC) };
+    return { t: t, st: st, al: al };
+  }
+  // the label's underline and the description end as far before the minus button as the Sound tab's end before its
+  // mute button (measured on the copied row itself, world units -> canvas units for the log)
+  function lEdge(t) { var p = F.pos(t, NULL), pv = F.pivot(t, NULL); return p[0] - pv[0] * F.rect(t, NULL)[2] * F.lossy(t, NULL)[0]; }
+  function rEdge(t) { var p = F.pos(t, NULL), pv = F.pivot(t, NULL); return p[0] + (1 - pv[0]) * F.rect(t, NULL)[2] * F.lossy(t, NULL)[0]; }
+  function widenRight(e, dW) { var sx = F.lossy(e, NULL)[0], d = dW / sx, sd = F.getSD(e, NULL), pv = F.pivot(e, NULL), ap = F.getAP(e, NULL); F.setSD(e, [sd[0] + d, sd[1]], NULL); F.setAP(e, [ap[0] + d * pv[0], ap[1]], NULL); }
+  function alignTo(pg, node, chain, target) {
+    for (var i = 0; i < chain.length; i++) {
+      var rem = target - rEdge(node); if (Math.abs(rem) < 0.5 * F.lossy(node, NULL)[0]) break;
+      if (chain[i]) { widenRight(chain[i], rem); F.rebuild(pg, NULL); }
+    }
+    return target - rEdge(node);
+  }
+  function alignStepper(pg, o) {
+    o.list.forEach(function (x) {
+      var a = x.al; if (!a || a.done) return; a.done = true;
+      try {
+        if (!a.mute || !a.minus || !a.lab || !a.desc) { mlog('align: parts missing'); return; }
+        var cu = F.lossy(pg, NULL)[0];                               // world units per page unit
+        var muteL = lEdge(a.mute), minusL = lEdge(a.minus);
+        var dLab = muteL - rEdge(a.lab), dDesc = muteL - rEdge(a.desc);
+        var r1 = alignTo(pg, a.lab, [a.cont, a.inner, a.lab], minusL - dLab);
+        var r2 = alignTo(pg, a.desc, [a.desc], minusL - dDesc);
+        mlog('align: Sound gaps label->mute ' + (dLab / cu).toFixed(1) + 'cu (' + Math.round(dLab / cu / 0.5) + 'px), desc box->mute ' + (dDesc / cu).toFixed(1) +
+             'cu; now label->minus ' + ((lEdge(a.minus) - rEdge(a.lab)) / cu).toFixed(1) + 'cu, desc->minus ' + ((lEdge(a.minus) - rEdge(a.desc)) / cu).toFixed(1) +
+             'cu (left over ' + (r1 / cu).toFixed(1) + '/' + (r2 / cu).toFixed(1) + ')');
+      } catch (e) { mlog('align: ' + (e.stack || e)); }
+    });
+  }
+  HOOK.attach(NS.refresh, { onEnter: function (a) { var it = steppers[a[0].toString()]; this.st = it ? { h: a[0], it: it } : null; },
+    onLeave: function () { if (!this.st) return; stepperShow(this.st); lateSt = this.st; lateAt = Date.now() + 60; } });
+
+  function syncSwitches(o) { var j = readFeat(); o.list.forEach(function (x) { if (x.sw) try { F.swState(x.sw, isOn(j, x.it) ? 1 : 0, 0, NULL); } catch (e) { mlog('state: ' + e); } }); }
+
+  // scroll: the scroller's content keeps the height Game's sections gave it -> grown to fit ours, given back on leave
+  var grown = null, fitLogs = 0;
+  function fitContent() {
+    if (!alive(page)) return;
+    try { var oo = ours[page.toString()]; if (oo) evenGaps(oo); } catch (e) { mlog('gaps: ' + e); }
+    var sr = scroller(); if (!sr) { if (fitLogs++ < 2) mlog('fit: no scroller'); return; }
+    var content = F.srContent(sr, NULL); if (!alive(content)) return;
+    for (var t = page, n = 0; ok(t) && n < 8; t = F.parent(t, NULL), n++) { try { F.rebuild(t, NULL); } catch (e) {} if (t.equals(content)) break; }
+    var need = 0; kids(page).forEach(function (k) { if (F.activeSelf(goOf(k), NULL)) need += rectH(k); });
+    need = Math.max(need, rectH(page));
+    var have = rectH(content);
+    if (need > 0 && have < need + 40) {
+      var sd = F.getSD(content, NULL); if (!grown) grown = { content: content, y: sd[1] };
+      F.setSD(content, [sd[0], sd[1] + (need - have) + 40], NULL);
+      if (fitLogs++ < 4) mlog('fit: content ' + Math.round(have) + ' -> ' + Math.round(rectH(content)) + ' (sections ' + Math.round(need) + ')');
+    } else if (fitLogs++ < 4) mlog('fit: content ' + Math.round(have) + ', sections ' + Math.round(need) + ' - fits');
+  }
+
+  function show(mods, quiet) {
+    if (!mods) {
+      Object.keys(ours).forEach(function (k) {
+        var o = ours[k]; if (!o.on) return; o.on = false;
+        o.list.forEach(function (x) { if (alive(x.go)) F.active(x.go, 0, NULL); });
+        o.hidden.forEach(function (g) { if (alive(g)) F.active(g, 1, NULL); });
+        o.hidden = [];
+      });
+      if (grown) { try { if (alive(grown.content)) { var sd = F.getSD(grown.content, NULL); F.setSD(grown.content, [sd[0], grown.y], NULL); } } catch (e) {} grown = null; }
+      modsOn = false; return;
+    }
+    var lp = livePage(); if (lp) page = lp;
+    if (!alive(page)) return;
+    var o = build(page); if (!o) return;
+    var mine = {}; o.list.forEach(function (x) { mine[x.go.toString()] = true; });
+    var n2 = 0;
+    kids(page).forEach(function (k) {
+      var g = goOf(k); if (mine[g.toString()]) return;
+      if (F.activeSelf(g, NULL)) { if (!o.hidden.some(function (h) { return h.equals(g); })) o.hidden.push(g); F.active(g, 0, NULL); n2++; }
+    });
+    o.list.forEach(function (x) { if (!F.activeSelf(x.go, NULL)) { F.active(x.go, 1, NULL); n2++; } });
+    if (!o.gapsDone) try { F.rebuild(page, NULL); alignStepper(page, o); F.rebuild(page, NULL); evenGaps(o); F.rebuild(page, NULL); } catch (e) { mlog('gaps now: ' + e); }
+    if (!o.on) { syncing = true; try { syncSwitches(o); } finally { syncing = false; } o.resyncAt = Date.now() + 200; }
+    if (n2 && (!quiet || fixes++ < 10)) mlog((quiet ? 're-applied (' : 'mods page on (') + n2 + ' changes)');
+    if (n2) fitAt = Date.now() + 120;
+    o.on = true; modsOn = true;
+  }
+
+  HOOK.attach(base.add(0x1705c44), { onEnter: function (a) {          // ActivateContentAsync(ct, type, ...)
+    var type = a[2].toInt32(), mods = type === MODS;
+    pres = a[0];
+    if (mods) a[2] = ptr(GAME);
+    want = mods;
+    if (mods || type === GAME) { leaveAt = 0; try { show(mods); } catch (e) { mlog('show: ' + (e.stack || e)); } }
+    else leaveAt = Date.now() + 400;                                         // other tab: put Game back once it's off screen
+  } });
+  [0x1704e1c, 0x1704c14].forEach(function (r) {                              // ModalWillCloseAsync / OnDestroyInternal
+    HOOK.attach(base.add(r), { onEnter: function () { want = false; modsOn = false; pres = null; page = null; ours = {}; switches = {}; steppers = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
+  });
+
+  // main-thread pump (every frame; cheap when idle)
+  var lastKeep = 0;
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {
+    if (!pres) return;
+    var now = Date.now();
+    try {
+      if (leaveAt && now >= leaveAt) { leaveAt = 0; if (!want) show(false); }
+      if (fitAt && now >= fitAt) { fitAt = 0; fitContent(); }
+      if (lateAt && now >= lateAt) { lateAt = 0; if (lateSt) stepperShow(lateSt, true); }
+      if (want) {
+        Object.keys(ours).forEach(function (k) { var o = ours[k]; if (o.resyncAt && now >= o.resyncAt) { o.resyncAt = 0; syncing = true; try { syncSwitches(o); } finally { syncing = false; } } });
+        if (now - lastKeep > 250) { lastKeep = now; show(true, true); }
+      }
+    } catch (e) { if (fixes++ < 10) mlog('pump: ' + (e.stack || e)); }
+  } });
+
+  // switch flips -> flag store
+  HOOK.attach(base.add(0x8f63e4), { onEnter: function (a) {
+    var k = switches[a[0].toString()]; if (!k || !modsOn || syncing) return;
+    var it = ITEMS.filter(function (x) { return x.key === k; })[0], v = (a[1].toInt32() & 1) === 1;
+    if (v && it.excl) {
+      var others = [it.excl];
+      others.forEach(function (x) { writeFeat(x, false); });
+      Object.keys(ours).forEach(function (pk) { ours[pk].list.forEach(function (x) {
+        if (others.indexOf(x.it.key) < 0 || !x.sw) return;
+        syncing = true; try { F.swState(x.sw, 0, 0, NULL); } catch (e) { mlog('excl: ' + e); } finally { syncing = false; }
+      }); });
+      mlog(k + ' on - ' + others.join(', ') + ' turned off');
+    }
+    writeFeat(k, v);
+  } });
+  mlog('mods-tab ready (' + ITEMS.length + ' items incl. turbo slider) - close & reopen Settings, tap Mods');
+})();

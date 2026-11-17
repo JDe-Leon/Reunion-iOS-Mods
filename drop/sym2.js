@@ -1,0 +1,2 @@
+var A={'STUCK pc':0x1e301d6c8,'STUCK lr':0x1e3020ec8,'bt2':0x19a3fcf5c,'bt3':0x19a3fc600,'bt4':0x19a3fbcd8,'bt5':0x1dee491a8,'bt6':0x19ca35ae8,'bt7':0x19cae9d98,'bt10':0x1bdbd3154};
+Object.keys(A).forEach(function(k){var p=ptr(A[k]),m=Process.findModuleByAddress(p),s=null;try{s=DebugSymbol.fromAddress(p);}catch(e){}send(k+' '+p+' -> '+(m?(m.name+'+0x'+p.sub(m.base).toString(16)):'(no module)')+(s&&s.name?('  ['+s.moduleName+'!'+s.name+']'):''));});

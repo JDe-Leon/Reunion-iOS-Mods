@@ -1,0 +1,21 @@
+# Notes for Claude sessions
+
+Read first: `README.md`, then the newest handoff in `docs/` (`ff7ec-ios-resume-ipa-handoff.md`).
+Open work is tracked as Forgejo issues on nyx/Reunion-iOS-Mods.
+
+## Rules
+- NEVER commit game binaries, IPAs, dumps, dylibs, recordings, logs, device UDIDs or account IDs.
+  `.gitignore` is a whitelist: opting a new file in must be deliberate.
+- Device UDID comes from env `FFEC_IOS_UDID`, never hard-coded.
+- Edit the per-mod sources in `diag/`, then run `./assemble.sh`; never hand-edit `drop/ffec-mods.js`.
+  Assembly order matters (maxdamage before turbo; ffecR after adapter+__MAP, before mods-body).
+- Experimental assemblies (`drop/ffec-mods-<x>.js`) stay untracked; only the official bundle is committed.
+- Commit after each change confirmed on device; say in the message what was verified and on what.
+
+## Gotchas
+- WSL can't reach Windows 127.0.0.1:27042: run frida via `py.exe` (Windows Python, frida 17.22.2).
+- Kill an old runner in a SEPARATE Bash call: `for p in $(pgrep -f "fru""n.py"); do kill $p; done`
+  (a pattern matching your own command line kills the calling shell).
+- Managed calls must run on the main thread: use `ffecR.onMain` (pump at PerformUpdate 0x7149f60).
+- iOS strips all il2cpp_* exports; use `ffecR` (diag/ffec-reflect.js) for generics, not static harvests.
+- Unity 2021.3.58f1. RVAs are for the current game build; a game update invalidates them.

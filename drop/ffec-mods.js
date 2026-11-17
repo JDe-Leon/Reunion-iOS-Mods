@@ -1,0 +1,2246 @@
+/* Hook guard (as Android's safeAttach): a hook that can't be put in (e.g. "unable to intercept" after a session was cut
+ * off mid-hook) is logged and retried once a second later, instead of throwing and stopping every mod after it. */
+(function () {
+  function say(s) { try { send('[hooks] ' + s); } catch (e) {} }
+  function wrap(fn, kind) {
+    return function (target, cb, data) {
+      try { return fn(target, cb, data); }
+      catch (e) {
+        say('! ' + kind + ' at ' + target + ' refused (' + e.message + ') - trying again in 1 s');
+        setTimeout(function () { try { fn(target, cb, data); say(kind + ' at ' + target + ' in on the second try'); } catch (e2) { say('! ' + kind + ' at ' + target + ' left out: ' + e2.message); } }, 1000);
+        return null;
+      }
+    };
+  }
+  // Interceptor's own methods are read-only: the mods call HOOK.attach / HOOK.replace instead
+  globalThis.HOOK = { attach: wrap(function (t, c, d) { return Interceptor.attach(t, c, d); }, 'attach'), replace: wrap(function (t, c, d) { return Interceptor.replace(t, c, d); }, 'replace') };
+})();
+
+'use strict';
+/* FF7EC iOS name-based il2cpp adapter.
+ * Resolves mod targets BY NAME (class('X').method('Y',argc)/field('f')) against an offline name-map
+ * (diag/make_namemap.py -> ffec-namemap.json) + static struct offsets. NON-GENERIC targets only;
+ * generic methods (GetComponent<T> etc.) are the separate follow-on. Shipped mod stays 100% static-map:
+ * no runtime name reads, no resume-window. API intentionally mirrors frida-il2cpp-bridge so Android/PC
+ * scripts port with light rewrite (I.domain.assembly(..).image.class('X') -> il2.cls('X'); .method('Y',n)
+ * -> .method('Y',n); .field('f').value -> il2.get/set; .invoke(args) -> .call(this,args)).
+ *
+ * makeIl2(moduleBase, map, opts?) -> api. map = parsed ffec-namemap.json (or a pruned subset).
+ */
+function makeIl2(base, map, opts) {
+  opts = opts || {};
+  var TBL_RVA = opts.typeInfoTableRVA || 0xc2924e8;     // s_TypeInfoTable static pointer (RVA), proven v9/v10
+  var O = { methods: 0x98, mi_ptr: 0x0, mi_name: 0x18, mi_klass: 0x20, mi_pcount: 0x52, klass_name: 0x10 };
+  var table = base.add(TBL_RVA).readPointer();          // Il2CppClass*[] indexed by typeDefIndex
+  var clsCache = {};
+
+  function noWs(t) { return (t || '').replace(/\s/g, ''); }
+  function fridaType(t) {                                // C# type string -> Frida NativeFunction type
+    switch (noWs(t)) {
+      case 'void': return 'void';
+      case 'bool': case 'Boolean': return 'bool';
+      case 'byte': case 'Byte': return 'uint8';
+      case 'sbyte': case 'SByte': return 'int8';
+      case 'short': case 'Int16': return 'int16';
+      case 'ushort': case 'UInt16': return 'uint16';
+      case 'int': case 'Int32': return 'int';
+      case 'uint': case 'UInt32': return 'uint';
+      case 'long': case 'Int64': return 'int64';
+      case 'ulong': case 'UInt64': return 'uint64';
+      case 'float': case 'Single': return 'float';
+      case 'double': case 'Double': return 'double';
+      case 'IntPtr': case 'UIntPtr': return 'pointer';
+      case 'Vector2': return ['float', 'float'];
+      case 'Vector3': return ['float', 'float', 'float'];
+      case 'Vector4': case 'Quaternion': case 'Color': return ['float', 'float', 'float', 'float'];
+      default: return 'pointer';                         // classes, string, arrays, enums(≈ptr; see note)
+    }
+  }
+  function readByType(p, t) {
+    switch (noWs(t)) {
+      case 'bool': case 'Boolean': return p.readU8() !== 0;
+      case 'byte': case 'Byte': case 'sbyte': case 'SByte': return p.readU8();
+      case 'short': case 'Int16': return p.readS16();
+      case 'ushort': case 'UInt16': return p.readU16();
+      case 'int': case 'Int32': return p.readS32();
+      case 'uint': case 'UInt32': return p.readU32();
+      case 'long': case 'Int64': return p.readS64();
+      case 'float': case 'Single': return p.readFloat();
+      case 'double': case 'Double': return p.readDouble();
+      default: return p.readPointer();
+    }
+  }
+  function writeByType(p, t, v) {
+    switch (noWs(t)) {
+      case 'bool': case 'Boolean': p.writeU8(v ? 1 : 0); break;
+      case 'byte': case 'Byte': case 'sbyte': case 'SByte': p.writeU8(v); break;
+      case 'short': case 'Int16': p.writeS16(v); break;
+      case 'ushort': case 'UInt16': p.writeU16(v); break;
+      case 'int': case 'Int32': p.writeS32(v); break;
+      case 'uint': case 'UInt32': p.writeU32(v); break;
+      case 'long': case 'Int64': p.writeS64(v); break;
+      case 'float': case 'Single': p.writeFloat(v); break;
+      case 'double': case 'Double': p.writeDouble(v); break;
+      default: p.writePointer(v); break;
+    }
+  }
+
+  function Method(entry, fqn) { this.addr = base.add(entry.rva); this.rva = entry.rva; this.argc = entry.argc; this._e = entry; this._fqn = fqn; this._fn = null; this._mi = undefined; }
+  Method.prototype.fn = function () {
+    if (this._fn) return this._fn;
+    var args = this._e.params.map(fridaType);
+    args.unshift('pointer');                             // instance (this); harmless extra for statics
+    args.push('pointer');                               // trailing MethodInfo*
+    return (this._fn = new NativeFunction(this.addr, fridaType(this._e.ret), args));
+  };
+  // real MethodInfo* (for the rare method that needs a non-NULL one): walk klass.methods[] matching methodPointer==addr
+  Method.prototype.methodInfo = function (klass) {
+    if (this._mi !== undefined) return this._mi;
+    this._mi = NULL;
+    try {
+      var arr = klass.add(O.methods).readPointer();
+      for (var i = 0; i < 2048; i++) {
+        var mi = arr.add(i * 8).readPointer(); if (mi.isNull()) break;
+        if (mi.add(O.mi_ptr).readPointer().equals(this.addr)) { this._mi = mi; break; }
+      }
+    } catch (e) {}
+    return this._mi;
+  };
+  Method.prototype.call = function (self) {              // instance/static call, NULL MethodInfo (non-generic, pre-inited)
+    var a = Array.prototype.slice.call(arguments, 1);
+    a.unshift(self || NULL); a.push(NULL);
+    return this.fn().apply(null, a);
+  };
+  Method.prototype.callMI = function (klass, self) {     // same but passes the real MethodInfo*
+    var a = Array.prototype.slice.call(arguments, 2);
+    a.unshift(self || NULL); a.push(this.methodInfo(klass));
+    return this.fn().apply(null, a);
+  };
+  Method.prototype.hook = function (cbs) { return Interceptor.attach(this.addr, cbs); };
+
+  function Cls(name, info) { this.name = name; this.idx = info.idx; this._i = info; this._m = {}; this._k = null; }
+  Cls.prototype.klass = function () { return this._k || (this._k = table.add(this.idx * 8).readPointer()); };
+  Cls.prototype.method = function (name, argc) {
+    var key = name + '/' + (argc === undefined ? '*' : argc);
+    if (this._m[key]) return this._m[key];
+    var ov = this._i.methods[name];
+    if (!ov || !ov.length) throw new Error('no method ' + this.name + '.' + name);
+    var e = null;
+    if (argc === undefined) { if (ov.length > 1) throw new Error('ambiguous ' + this.name + '.' + name + ' (' + ov.length + ' overloads) - pass argc'); e = ov[0]; }
+    else for (var i = 0; i < ov.length; i++) if (ov[i].argc === argc) { e = ov[i]; break; }
+    if (!e) throw new Error('no overload ' + this.name + '.' + name + '(' + argc + ')');
+    return (this._m[key] = new Method(e, this.name + '.' + name));
+  };
+  Cls.prototype.has = function (name) { return !!this._i.methods[name]; };
+  Cls.prototype.fieldOff = function (f) { var x = this._i.fields[f]; if (!x) throw new Error('no field ' + this.name + '.' + f); return x.off; };
+  Cls.prototype.field = function (f) { var x = this._i.fields[f]; if (!x) throw new Error('no field ' + this.name + '.' + f); return x; };
+  Cls.prototype.get = function (self, f) { var x = this.field(f); return readByType(self.add(x.off), x.type); };
+  Cls.prototype.set = function (self, f, v) { var x = this.field(f); writeByType(self.add(x.off), x.type, v); };
+
+  var api = {
+    base: base, map: map, table: table,
+    cls: function (name) { if (clsCache[name]) return clsCache[name]; var i = map[name]; if (!i) throw new Error('unknown class ' + name); return (clsCache[name] = new Cls(name, i)); },
+    has: function (name) { return !!map[name]; },
+    classOf: function (obj) { return obj.readPointer(); },          // Il2CppObject.klass @ 0x0
+    // read a System.String's chars (managed heap, safe — not the metadata region): length@0x10, UTF-16 chars@0x14
+    readStr: function (p) { if (!p || p.isNull()) return null; try { var len = p.add(0x10).readS32(); if (len < 0 || len > 1024) return null; return p.add(0x14).readUtf16String(len); } catch (e) { return null; } },
+    fridaType: fridaType, readByType: readByType, writeByType: writeByType
+  };
+  // Managed string from a JS string via BCL (no stripped il2cpp_string_new): Char.ToString(c) + String.Concat.
+  api.str = function (s) {
+    var S = api.cls('System.String'), C = api.cls('System.Char');
+    var toStr = C.method('ToString', 0), concat = S.method('Concat', 2);
+    var out = null;
+    for (var i = 0; i < s.length; i++) {
+      var cell = Memory.alloc(2); cell.writeU16(s.charCodeAt(i));
+      var one = toStr.fn()(cell, NULL);                            // Char.ToString() on the boxed-ish char cell
+      out = out ? concat.call(NULL, out, one) : one;
+    }
+    return out;
+  };
+  return api;
+}
+if (typeof module !== 'undefined') module.exports = makeIl2;
+
+var __MAP={"Command.OutGame.Option.OptionModalPresenter":{"idx":3860,"methods":{"get_CancelValue":[{"rva":24135312,"argc":0,"ret":"OptionResultType","params":[]}],"Setup":[{"rva":24135320,"argc":1,"ret":"void","params":["OptionType"]},{"rva":24135872,"argc":2,"ret":"void","params":["OptionType","OptionContentType"]},{"rva":24135472,"argc":3,"ret":"void","params":["OptionType","OptionContentType","OptionModalPresenter.IOptionModalSetupParameter"]}],"RefreshModalAsync":[{"rva":24135888,"argc":1,"ret":"UniTask","params":["CancellationToken"]}],"OnActionAsync":[{"rva":24136272,"argc":0,"ret":"IObservable<OptionResultType>","params":[]}],"OnDestroyInternal":[{"rva":24136724,"argc":0,"ret":"void","params":[]}],"ModalWillOpenAsync":[{"rva":24136860,"argc":1,"ret":"UniTask","params":["CancellationToken"]}],"ModalWillCloseAsync":[{"rva":24137244,"argc":1,"ret":"UniTask","params":["CancellationToken"]}],"SetupOption":[{"rva":24137628,"argc":3,"ret":"void","params":["OptionModalPresenter.OptionSet","OptionType","OptionModalPresenter.IOptionModalSetupParameter"]}],"SetupOptionContent":[{"rva":24139624,"argc":4,"ret":"void","params":["OptionModalPresenter.OptionContentSet","OptionContentType","OptionType","OptionModalPresenter.IOptionModalSetupParameter"]}],"ActivateContentAsync":[{"rva":24140868,"argc":4,"ret":"UniTask","params":["CancellationToken","OptionContentType","OptionType","OptionModalPresenter.IOptionModalSetupParameter"]}],"SendLogAsync":[{"rva":24141292,"argc":3,"ret":"UniTask","params":["CancellationToken","OptionType","OptionContentType"]},{"rva":24141700,"argc":3,"ret":"UniTask","params":["CancellationToken","OptionType","Dictionary<string, string>"]}],"RefreshOption":[{"rva":24142088,"argc":1,"ret":"void","params":["OptionModalPresenter.OptionSet"]}],"GetDesplayOptionTypesAsync":[{"rva":24142160,"argc":2,"ret":"UniTask<OptionContentType[]>","params":["CancellationToken","OptionModalPresenter.OptionSet"]}],".ctor":[{"rva":24142388,"argc":0,"ret":"void","params":[]}],"<SetupOption>b__20_0":[{"rva":24142936,"argc":1,"ret":"void","params":["OptionResultType"]}],"<SetupOptionContent>b__21_0":[{"rva":24143036,"argc":1,"ret":"UniTask","params":["CancellationToken"]}]},"fields":{"_optionDictionary":{"off":120,"type":"SerializableDictionary<OptionType, OptionModalPresenter.OptionSet>"},"_optionContentDictionary":{"off":128,"type":"SerializableDictionary<OptionContentType, OptionModalPresenter.OptionContentSet>"},"_view":{"off":136,"type":"OptionModalView"},"_contentTypeChangedSubject":{"off":144,"type":"Subject<ValueTuple<OptionContentType, OptionMainContent>>"},"_resultSubject":{"off":152,"type":"Subject<OptionResultType>"},"_setupDisposables":{"off":160,"type":"LiteDisposable"},"_cachedMainContent":{"off":168,"type":"Dictionary<OptionContentType, OptionMainContent>"},"_initialOptionType":{"off":176,"type":"OptionType"},"_initialOptionContentType":{"off":180,"type":"OptionContentType"},"_parameter":{"off":184,"type":"OptionModalPresenter.IOptionModalSetupParameter"}}},"Command.OutGame.Option.OptionModalView":{"idx":3862,"methods":{"get_OnTabChangedAsObservable":[{"rva":24166512,"argc":0,"ret":"IObservable<ValueTuple<OptionContentType, OptionContentType>>","params":[]}],"get_CurrentLayoutContent":[{"rva":24166520,"argc":0,"ret":"OptionModalLayoutContent","params":[]}],"set_CurrentLayoutContent":[{"rva":24166528,"argc":1,"ret":"void","params":["OptionModalLayoutContent"]}],"SetupOptionView":[{"rva":24138804,"argc":4,"ret":"ValueTuple<OptionHeaderContent, OptionFooterContent, OptionExtraContent>","params":["OptionContentType[]","OptionHeaderContent","OptionFooterContent","OptionExtraContent"]}],"RefreshOptionView":[{"rva":24142124,"argc":1,"ret":"void","params":["OptionContentType[]"]}],"SetTitle":[{"rva":24139592,"argc":1,"ret":"void","params":["string"]}],"SetupOptionContentView":[{"rva":24140668,"argc":1,"ret":"OptionMainContent","params":["OptionMainContent"]}],"ActivateContent":[{"rva":24152756,"argc":1,"ret":"void","params":["OptionContentType"]},{"rva":24152316,"argc":2,"ret":"void","params":["OptionContentType","float"]}],"SetActiveScrollDivider":[{"rva":24166536,"argc":1,"ret":"void","params":["OptionContentType"]}],"OnDestroy":[{"rva":24166712,"argc":0,"ret":"void","params":[]}],".ctor":[{"rva":24166812,"argc":0,"ret":"void","params":[]}],"<SetupOptionView>b__11_0":[{"rva":24167020,"argc":1,"ret":"void","params":["ValueTuple<OptionContentType, OptionContentType>"]}]},"fields":{"_normalLayout":{"off":24,"type":"OptionModalLayoutContent"},"_headerLayout":{"off":32,"type":"OptionModalLayoutContent"},"_titleText":{"off":40,"type":"TextMeshProUGUI"},"_tabChangeSubject":{"off":48,"type":"Subject<ValueTuple<OptionContentType, OptionContentType>>"},"_setupDisposables":{"off":56,"type":"CompositeDisposable"}}},"Command.OutGame.Option.OptionModalLayoutContent":{"idx":3844,"methods":{"get_HeaderContentParent":[{"rva":24135232,"argc":0,"ret":"Transform","params":[]}],"get_MainContentParent":[{"rva":24135240,"argc":0,"ret":"Transform","params":[]}],"get_FooterContentParent":[{"rva":24135248,"argc":0,"ret":"Transform","params":[]}],"get_ExtraContentParent":[{"rva":24135256,"argc":0,"ret":"Transform","params":[]}],"get_Scroller":[{"rva":24135264,"argc":0,"ret":"CommandScrollRect","params":[]}],"get_Scrollbar":[{"rva":24135272,"argc":0,"ret":"Scrollbar","params":[]}],"get_ScrollbarRootTransform":[{"rva":24135280,"argc":0,"ret":"RectTransform","params":[]}],"get_OptionLeftContent":[{"rva":24135288,"argc":0,"ret":"OptionLeftContent","params":[]}],"get_ScrollDividers":[{"rva":24135296,"argc":0,"ret":"GameObject[]","params":[]}],".ctor":[{"rva":24135304,"argc":0,"ret":"void","params":[]}]},"fields":{"_headerContentParent":{"off":24,"type":"Transform"},"_mainContentParent":{"off":32,"type":"Transform"},"_footerContentParent":{"off":40,"type":"Transform"},"_extraContentParent":{"off":48,"type":"Transform"},"_scroller":{"off":56,"type":"CommandScrollRect"},"_scrollbar":{"off":64,"type":"Scrollbar"},"_scrollbarRootTransform":{"off":72,"type":"RectTransform"},"_optionLeftContent":{"off":80,"type":"OptionLeftContent"},"_scrollDividers":{"off":88,"type":"GameObject[]"}}},"Command.OutGame.Option.OptionMainContentGame":{"idx":3930,"methods":{"get_EnableRecommendText":[{"rva":24280752,"argc":0,"ret":"bool","params":[]}],"SetupInternal":[{"rva":24280760,"argc":4,"ret":"void","params":["OptionType","ModalManager","Scrollbar","OptionModalPresenter.IOptionModalSetupParameter"]}],"OnDestroy":[{"rva":24282540,"argc":0,"ret":"void","params":[]}],"ApplyView":[{"rva":24282592,"argc":3,"ret":"void","params":["OptionType","OptionSettingGame","bool immediate ="]}],"OnInit":[{"rva":24282808,"argc":2,"ret":"void","params":["OptionType","OptionSettingGame"]}],"QualityLevelToToggleIndex":[{"rva":24282784,"argc":1,"ret":"int","params":["QualitySettingsManager.Level"]}],"ToggleIndexToQualityLevel":[{"rva":24284040,"argc":1,"ret":"QualitySettingsManager.Level","params":["int"]}],"SetupGroup":[{"rva":24282184,"argc":1,"ret":"void","params":["OptionType"]}],"SetupRecommendText":[{"rva":24282452,"argc":1,"ret":"void","params":["QualitySettingsManager.Level"]}],"OnUpdateQualityLevel":[{"rva":24284060,"argc":1,"ret":"void","params":["OptionType"]}],".ctor":[{"rva":24284248,"argc":0,"ret":"void","params":[]}]},"fields":{"_weaponAutoChangeGroup":{"off":128,"type":"Transform"},"_dialogDisplaySettingGroup":{"off":136,"type":"Transform"},"_dialogGroup":{"off":144,"type":"Transform"},"_qualityLevelToggleButtonGroup":{"off":152,"type":"ToggleButtonGroup"},"_weaponAutoChangeSwitchButton":{"off":160,"type":"SwitchButton"},"_weaponConversionDialogSwitchButton":{"off":168,"type":"SwitchButton"},"_purchaseAlertSwitchButton":{"off":176,"type":"SwitchButton"},"_recommendTextLocators":{"off":184,"type":"Transform[]"},"_recommendText":{"off":192,"type":"RectTransform"},"_outGameSaveParameter":{"off":200,"type":"OutGameSaveParameter"}}},"Command.OutGame.Option.OptionModalTab":{"idx":3861,"methods":{"get_ToggleButton":[{"rva":24166496,"argc":0,"ret":"ToggleButton","params":[]}],"SetText":[{"rva":24122380,"argc":1,"ret":"void","params":["OptionContentType"]}],".ctor":[{"rva":24166504,"argc":0,"ret":"void","params":[]}]},"fields":{"_toggleButton":{"off":24,"type":"ToggleButton"},"_text":{"off":32,"type":"TextMeshProUGUI"}}},"Command.OutGame.Option.OptionLeftContent":{"idx":3837,"methods":{"Setup":[{"rva":24122068,"argc":1,"ret":"void","params":["OptionContentType[]"]}],"Select":[{"rva":24124688,"argc":1,"ret":"void","params":["OptionContentType"]}],"OnSelectToggleChangedAsObservable":[{"rva":24124852,"argc":0,"ret":"IObservable<ValueTuple<OptionContentType, OptionContentType>>","params":[]}],"Refresh":[{"rva":24125072,"argc":1,"ret":"void","params":["OptionContentType[]"]}],".ctor":[{"rva":24125912,"argc":0,"ret":"void","params":[]}],"<OnSelectToggleChangedAsObservable>b__6_0":[{"rva":24126060,"argc":1,"ret":"ValueTuple<OptionContentType, OptionContentType>","params":["ToggleButton"]}]},"fields":{"_toggleButtonGroup":{"off":24,"type":"ToggleButtonGroup"},"_optionModalTabPrefab":{"off":32,"type":"OptionModalTab"},"_cachedButtons":{"off":40,"type":"Dictionary<OptionContentType, OptionModalTab>"},"_currentOptionContentType":{"off":48,"type":"OptionContentType"}}},"Command.UI.SwitchButton":{"idx":11185,"methods":{"get_Toggle":[{"rva":9395940,"argc":0,"ret":"ToggleButton","params":[]}],"get_IsOn":[{"rva":9395948,"argc":0,"ret":"bool","params":[]}],"get_IsOff":[{"rva":9396080,"argc":0,"ret":"bool","params":[]}],"get_OnChangeState":[{"rva":9396220,"argc":0,"ret":"IObservable<bool>","params":[]}],"get_OnTapButtonObservable":[{"rva":9396244,"argc":0,"ret":"IObservable<bool>","params":[]}],"SetEnable":[{"rva":9396268,"argc":2,"ret":"void","params":["bool","bool immediate ="]}],"SetState":[{"rva":9396304,"argc":2,"ret":"void","params":["bool","bool immediate ="]}],"SetLocked":[{"rva":9396328,"argc":2,"ret":"void","params":["bool","bool immediate ="]}],"SetDead":[{"rva":9396364,"argc":2,"ret":"void","params":["bool","bool"]}],"Start":[{"rva":9396404,"argc":0,"ret":"void","params":[]}],"OnDestroy":[{"rva":9396964,"argc":0,"ret":"void","params":[]}],"PlayAnimation":[{"rva":9396696,"argc":2,"ret":"void","params":["bool","float"]}],".ctor":[{"rva":9397036,"argc":0,"ret":"void","params":[]}],"<Start>b__22_0":[{"rva":9397220,"argc":1,"ret":"void","params":["bool"]}]},"fields":{"_toggle":{"off":24,"type":"ToggleButton"},"_left":{"off":32,"type":"RectTransform"},"_right":{"off":40,"type":"RectTransform"},"_knob":{"off":48,"type":"RectTransform"},"_easeType":{"off":56,"type":"EaseType"},"_animationDuration":{"off":60,"type":"float"},"_disposable":{"off":64,"type":"LiteDisposable"},"_animationDisposable":{"off":72,"type":"LiteDisposable"}}},"Command.UI.NumericStepper":{"idx":10501,"methods":{"get_CurrentSelectedCount":[{"rva":8073440,"argc":0,"ret":"IReadOnlyReactiveProperty<long>","params":[]}],"get_OnTapUpButtonForDisableStateAsObservable":[{"rva":8073448,"argc":0,"ret":"IObservable<SingleTapButton>","params":[]}],"get_DefaultSelectableMaxCount":[{"rva":8073484,"argc":0,"ret":"long","params":[]}],"get_ColorAnimationGraphics":[{"rva":8073492,"argc":0,"ret":"Graphic[]","params":[]}],"Setup":[{"rva":8073700,"argc":9,"ret":"void","params":["bool","long","long selectedCount =","long minCount =","long stepCount =","Nullable<long>","bool isEnable =","int digitsCount =","bool isUseSelectableMaxForSlider ="]}],"ResetSelectedCount":[{"rva":8077128,"argc":0,"ret":"void","params":[]}],"SetSelectedCount":[{"rva":8077168,"argc":1,"ret":"void","params":["long"]}],"SetSelectableMaxCount":[{"rva":8077212,"argc":1,"ret":"void","params":["Nullable<long>"]}],"SetupEvent":[{"rva":8074308,"argc":0,"ret":"void","params":[]}],"SetDisableCountUp":[{"rva":8077504,"argc":1,"ret":"void","params":["bool"]}],"SetEnable":[{"rva":8076720,"argc":1,"ret":"void","params":["bool"]}],"PlayFocusAnimationAsync":[{"rva":8077748,"argc":1,"ret":"UniTask","params":["CancellationToken"]}],"GetButtons":[{"rva":8078128,"argc":0,"ret":"List<SingleTapButton>","params":[]}],"OnDestroy":[{"rva":8078460,"argc":0,"ret":"void","params":[]}],"GetMaxSelectableCount":[{"rva":8078628,"argc":1,"ret":"int","params":["int"]}],"SetupSlider":[{"rva":8076572,"argc":3,"ret":"void","params":["long","long selectedCount =","long minCount ="]}],"ChangeCount":[{"rva":8078672,"argc":2,"ret":"void","params":["long","bool"]}],"SetCount":[{"rva":8076048,"argc":1,"ret":"void","params":["long"]}],"RefreshView":[{"rva":8076164,"argc":0,"ret":"void","params":[]}],"SetMaxSelectCount":[{"rva":8075660,"argc":2,"ret":"void","params":["long","int"]}],"SetMinSelectCount":[{"rva":8075900,"argc":1,"ret":"void","params":["long"]}],"LongTapLoopAction":[{"rva":8078952,"argc":2,"ret":"void","params":["long","bool"]}],"StartColorTween":[{"rva":8077512,"argc":3,"ret":"void","params":["Graphic","Color","float duration ="]}],"GetTextMeshProTextStyleType":[{"rva":8078780,"argc":1,"ret":"TextMeshProTextStyleType","params":["TextMeshProTextStyleType"]}],".ctor":[{"rva":8079436,"argc":0,"ret":"void","params":[]}],"<SetupEvent>b__49_0":[{"rva":8079800,"argc":1,"ret":"void","params":["SingleTapButton"]}],"<SetupEvent>b__49_2":[{"rva":8079812,"argc":1,"ret":"void","params":["bool"]}],"<SetupEvent>b__49_3":[{"rva":8079856,"argc":1,"ret":"void","params":["SingleTapButton"]}],"<SetupEvent>b__49_5":[{"rva":8079868,"argc":1,"ret":"void","params":["bool"]}],"<SetupEvent>b__49_6":[{"rva":8079912,"argc":1,"ret":"void","params":["float"]}],"<SetupEvent>b__49_7":[{"rva":8080168,"argc":1,"ret":"void","params":["long"]}]},"fields":{"_upButton":{"off":24,"type":"TintButton"},"_downButton":{"off":32,"type":"TintButton"},"_selectedCountText":{"off":40,"type":"TextMeshProUGUI"},"_maxCountText":{"off":48,"type":"TextMeshProUGUI"},"_minCountText":{"off":56,"type":"TextMeshProUGUI"},"_enoughStyle":{"off":64,"type":"TextMeshProTextStyleType"},"_shortageStyle":{"off":68,"type":"TextMeshProTextStyleType"},"_slider":{"off":72,"type":"Slider"},"_focusObject":{"off":80,"type":"FocusObject"},"_colorAnimationRoot":{"off":88,"type":"GameObject"},"_defaultColor":{"off":96,"type":"Color"},"_disableColor":{"off":112,"type":"Color"},"_uiStyleChanger":{"off":128,"type":"UIStyleChanger"},"_overrideSEType":{"off":136,"type":"SEType"},"_colorAnimationGraphics":{"off":144,"type":"Graphic[]"},"_maxCount":{"off":152,"type":"long"},"_minCount":{"off":160,"type":"long"},"_stepCount":{"off":168,"type":"long"},"_defaultSelectableMaxCount":{"off":176,"type":"int"},"_selectableMaxCount":{"off":184,"type":"long"},"_fixedValue":{"off":192,"type":"long"},"_fixedStepSec":{"off":200,"type":"float"},"_accelerationStartThresholdSec":{"off":204,"type":"float"},"_accelerationValue":{"off":208,"type":"float"},"_internalMaxCount":{"off":216,"type":"long"},"_internalMinCount":{"off":224,"type":"long"},"_internalSelectableMaxCount":{"off":232,"type":"long"},"_isUseSelectableMaxForSlider":{"off":240,"type":"bool"},"_internalSelectedCount":{"off":248,"type":"ReactiveProperty<long>"},"_selectedCount":{"off":256,"type":"ReactiveProperty<long>"},"_eventDisposables":{"off":264,"type":"CompositeDisposable"},"_longTapDisposables":{"off":272,"type":"CompositeDisposable"},"_isDisableCountUp":{"off":280,"type":"bool"}}},"Command.UI.TextMeshProLocalizeTextAdapter":{"idx":11219,"methods":{"get_TargetText":[{"rva":9430928,"argc":0,"ret":"TMP_Text","params":[]}],"ApplyText":[{"rva":9431136,"argc":1,"ret":"void","params":["string"]}],".ctor":[{"rva":9431308,"argc":0,"ret":"void","params":[]}]},"fields":{"_targetText":{"off":48,"type":"TMP_Text"}}},"Command.UI.CommandScrollRect":{"idx":11052,"methods":{"get_IsDragging":[{"rva":9247356,"argc":0,"ret":"bool","params":[]}],"set_IsDragging":[{"rva":9247364,"argc":1,"ret":"void","params":["bool"]}],"SetParentScrollRect":[{"rva":9247372,"argc":1,"ret":"void","params":["CommandScrollRect"]}],"Awake":[{"rva":9247384,"argc":0,"ret":"void","params":[]}],"SetDragEnabled":[{"rva":9247504,"argc":1,"ret":"void","params":["bool"]}],"OnScroll":[{"rva":9247512,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnInitializePotentialDrag":[{"rva":9247920,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnBeginDrag":[{"rva":9248088,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnDrag":[{"rva":9248296,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnEndDrag":[{"rva":9248612,"argc":1,"ret":"void","params":["PointerEventData"]}],"IsParentScroll":[{"rva":9247648,"argc":3,"ret":"bool","params":["Vector2","PointerEventData","bool"]}],"OnRectTransformDimensionsChange":[{"rva":9248736,"argc":0,"ret":"void","params":[]}],".ctor":[{"rva":9248968,"argc":0,"ret":"void","params":[]}]},"fields":{"onPotentialDrag":{"off":296,"type":"Action"},"onRectChanged":{"off":304,"type":"Action"},"_isDragEnabled":{"off":312,"type":"bool"},"_previousRect":{"off":316,"type":"Rect"},"_parentScrollRect":{"off":336,"type":"CommandScrollRect"},"_isNotifyParentScrollStart":{"off":344,"type":"bool"},"_isChildScrolling":{"off":345,"type":"bool"}}},"UnityEngine.Object":{"idx":30043,"methods":{"GetInstanceID":[{"rva":117858656,"argc":0,"ret":"int","params":[]}],"GetHashCode":[{"rva":117859020,"argc":0,"ret":"int","params":[]}],"Equals":[{"rva":117859028,"argc":1,"ret":"bool","params":["object"]}],"op_Implicit":[{"rva":117859564,"argc":1,"ret":"bool","params":["Object"]}],"CompareBaseObjects":[{"rva":117859388,"argc":2,"ret":"bool","params":["Object","Object"]}],"EnsureRunningOnMainThread":[{"rva":117859768,"argc":0,"ret":"void","params":[]}],"IsNativeObjectAlive":[{"rva":117859672,"argc":1,"ret":"bool","params":["Object"]}],"GetCachedPtr":[{"rva":117860012,"argc":0,"ret":"IntPtr","params":[]}],"get_name":[{"rva":117860020,"argc":0,"ret":"string","params":[]}],"set_name":[{"rva":117860212,"argc":1,"ret":"void","params":["string"]}],"Instantiate":[{"rva":117860428,"argc":3,"ret":"Object","params":["Object","Vector3","Quaternion"]},{"rva":117861132,"argc":4,"ret":"Object","params":["Object","Vector3","Quaternion","Transform"]},{"rva":117861732,"argc":1,"ret":"Object","params":["Object"]},{"rva":117862052,"argc":2,"ret":"Object","params":["Object","Transform"]},{"rva":117862160,"argc":3,"ret":"Object","params":["Object","Transform","bool"]}],"Destroy":[{"rva":117862596,"argc":2,"ret":"void","params":["Object","float"]},{"rva":117862676,"argc":1,"ret":"void","params":["Object"]}],"DestroyImmediate":[{"rva":117862808,"argc":2,"ret":"void","params":["Object","bool"]},{"rva":117862888,"argc":1,"ret":"void","params":["Object"]}],"FindObjectsOfType":[{"rva":117863020,"argc":1,"ret":"Object[]","params":["Type"]},{"rva":117863152,"argc":2,"ret":"Object[]","params":["Type","bool"]}],"FindObjectsByType":[{"rva":117863232,"argc":2,"ret":"Object[]","params":["Type","FindObjectsSortMode"]},{"rva":117863372,"argc":3,"ret":"Object[]","params":["Type","FindObjectsInactive","FindObjectsSortMode"]}],"DontDestroyOnLoad":[{"rva":117863460,"argc":1,"ret":"void","params":["Object"]}],"get_hideFlags":[{"rva":117863524,"argc":0,"ret":"HideFlags","params":[]}],"set_hideFlags":[{"rva":117863588,"argc":1,"ret":"void","params":["HideFlags"]}],"DestroyObject":[{"rva":117863668,"argc":2,"ret":"void","params":["Object","float"]},{"rva":117863812,"argc":1,"ret":"void","params":["Object"]}],"FindSceneObjectsOfType":[{"rva":117863944,"argc":1,"ret":"Object[]","params":["Type"]}],"FindObjectsOfTypeIncludingAssets":[{"rva":117864040,"argc":1,"ret":"Object[]","params":["Type"]}],"FindObjectsOfTypeAll":[{"rva":117864104,"argc":1,"ret":"Object[]","params":["Type"]}],"CheckNullArgument":[{"rva":117860880,"argc":2,"ret":"void","params":["object","string"]}],"FindObjectOfType":[{"rva":117864108,"argc":1,"ret":"Object","params":["Type"]},{"rva":117864624,"argc":2,"ret":"Object","params":["Type","bool"]}],"FindFirstObjectByType":[{"rva":117864272,"argc":1,"ret":"Object","params":["Type"]},{"rva":117864792,"argc":2,"ret":"Object","params":["Type","FindObjectsInactive"]}],"FindAnyObjectByType":[{"rva":117864448,"argc":1,"ret":"Object","params":["Type"]},{"rva":117864972,"argc":2,"ret":"Object","params":["Type","FindObjectsInactive"]}],"ToString":[{"rva":117865152,"argc":0,"ret":"string","params":[]},{"rva":117865280,"argc":1,"ret":"string","params":["Object"]}],"op_Equality":[{"rva":117859284,"argc":2,"ret":"bool","params":["Object","Object"]}],"op_Inequality":[{"rva":117842512,"argc":2,"ret":"bool","params":["Object","Object"]}],"GetOffsetOfInstanceIDInCPlusPlusObject":[{"rva":117858968,"argc":0,"ret":"int","params":[]}],"CurrentThreadIsMainThread":[{"rva":117859960,"argc":0,"ret":"bool","params":[]}],"Internal_CloneSingle":[{"rva":117861988,"argc":1,"ret":"Object","params":["Object"]}],"Internal_CloneSingleWithParent":[{"rva":117862508,"argc":3,"ret":"Object","params":["Object","Transform","bool"]}],"Internal_InstantiateSingle":[{"rva":117860968,"argc":3,"ret":"Object","params":["Object","Vector3","Quaternion"]}],"Internal_InstantiateSingleWithParent":[{"rva":117861560,"argc":4,"ret":"Object","params":["Object","Transform","Vector3","Quaternion"]}],"GetName":[{"rva":117860148,"argc":1,"ret":"string","params":["Object"]}],"IsPersistent":[{"rva":117865536,"argc":1,"ret":"bool","params":["Object"]}],"SetName":[{"rva":117860348,"argc":2,"ret":"void","params":["Object","string"]}],"DoesObjectWithInstanceIDExist":[{"rva":117865600,"argc":1,"ret":"bool","params":["int"]}],"FindObjectFromInstanceID":[{"rva":117865664,"argc":1,"ret":"Object","params":["int"]}],"ForceLoadFromInstanceID":[{"rva":117865728,"argc":1,"ret":"Object","params":["int"]}],".ctor":[{"rva":117840736,"argc":0,"ret":"void","params":[]}],".cctor":[{"rva":117865792,"argc":0,"ret":"void","params":[]}],"Internal_InstantiateSingle_Injected":[{"rva":117865344,"argc":3,"ret":"Object","params":["Object","Vector3","Quaternion"]}],"Internal_InstantiateSingleWithParent_Injected":[{"rva":117865432,"argc":4,"ret":"Object","params":["Object","Transform","Vector3","Quaternion"]}]},"fields":{"m_CachedPtr":{"off":16,"type":"IntPtr"},"OffsetOfInstanceIDInCPlusPlusObject":{"off":0,"type":"int"}}},"UnityEngine.GameObject":{"idx":30021,"methods":{"CreatePrimitive":[{"rva":117841696,"argc":1,"ret":"GameObject","params":["PrimitiveType"]}],"GetComponent":[{"rva":117836756,"argc":1,"ret":"Component","params":["Type"]},{"rva":117841928,"argc":1,"ret":"Component","params":["string"]}],"GetComponentFastPath":[{"rva":117841760,"argc":2,"ret":"void","params":["Type","IntPtr"]}],"GetComponentByName":[{"rva":117841848,"argc":1,"ret":"Component","params":["string"]}],"GetComponentInChildren":[{"rva":117837424,"argc":2,"ret":"Component","params":["Type","bool"]},{"rva":117842008,"argc":1,"ret":"Component","params":["Type"]}],"GetComponentInParent":[{"rva":117838040,"argc":2,"ret":"Component","params":["Type","bool"]},{"rva":117842092,"argc":1,"ret":"Component","params":["Type"]}],"GetComponentsInternal":[{"rva":117842176,"argc":6,"ret":"Array","params":["Type","bool","bool","bool","bool","object"]}],"GetComponents":[{"rva":117838648,"argc":1,"ret":"Component[]","params":["Type"]},{"rva":117842312,"argc":2,"ret":"void","params":["Type","List<Component>"]}],"GetComponentsInChildren":[{"rva":117842416,"argc":1,"ret":"Component[]","params":["Type"]},{"rva":117837620,"argc":2,"ret":"Component[]","params":["Type","bool"]}],"GetComponentsInParent":[{"rva":117842424,"argc":1,"ret":"Component[]","params":["Type"]},{"rva":117838364,"argc":2,"ret":"Component[]","params":["Type","bool"]}],"TryGetComponent":[{"rva":117837024,"argc":2,"ret":"bool","params":["Type","Component"]}],"TryGetComponentInternal":[{"rva":117842432,"argc":1,"ret":"Component","params":["Type"]}],"TryGetComponentFastPath":[{"rva":117842624,"argc":2,"ret":"void","params":["Type","IntPtr"]}],"FindWithTag":[{"rva":117842712,"argc":1,"ret":"GameObject","params":["string"]}],"SendMessageUpwards":[{"rva":117842840,"argc":2,"ret":"void","params":["string","SendMessageOptions"]},{"rva":117842932,"argc":3,"ret":"void","params":["string","object","SendMessageOptions"]},{"rva":117844580,"argc":2,"ret":"void","params":["string","object"]},{"rva":117844672,"argc":1,"ret":"void","params":["string"]}],"SendMessage":[{"rva":117843036,"argc":2,"ret":"void","params":["string","SendMessageOptions"]},{"rva":117843128,"argc":3,"ret":"void","params":["string","object","SendMessageOptions"]},{"rva":117844760,"argc":2,"ret":"void","params":["string","object"]},{"rva":117844852,"argc":1,"ret":"void","params":["string"]}],"BroadcastMessage":[{"rva":117843232,"argc":2,"ret":"void","params":["string","SendMessageOptions"]},{"rva":117843324,"argc":3,"ret":"void","params":["string","object","SendMessageOptions"]},{"rva":117844940,"argc":2,"ret":"void","params":["string","object"]},{"rva":117845032,"argc":1,"ret":"void","params":["string"]}],"AddComponentInternal":[{"rva":117843428,"argc":1,"ret":"Component","params":["string"]}],"Internal_AddComponentWithType":[{"rva":117843508,"argc":1,"ret":"Component","params":["Type"]}],"AddComponent":[{"rva":117843588,"argc":1,"ret":"Component","params":["Type"]}],"get_transform":[{"rva":117843668,"argc":0,"ret":"Transform","params":[]}],"get_layer":[{"rva":117843732,"argc":0,"ret":"int","params":[]}],"set_layer":[{"rva":117843796,"argc":1,"ret":"void","params":["int"]}],"get_active":[{"rva":117843876,"argc":0,"ret":"bool","params":[]}],"set_active":[{"rva":117843940,"argc":1,"ret":"void","params":["bool"]}],"SetActive":[{"rva":117844020,"argc":1,"ret":"void","params":["bool"]}],"get_activeSelf":[{"rva":117844100,"argc":0,"ret":"bool","params":[]}],"get_activeInHierarchy":[{"rva":117844164,"argc":0,"ret":"bool","params":[]}],"SetActiveRecursively":[{"rva":117844228,"argc":1,"ret":"void","params":["bool"]}],"get_isStatic":[{"rva":117844308,"argc":0,"ret":"bool","params":[]}],"set_isStatic":[{"rva":117844372,"argc":1,"ret":"void","params":["bool"]}],"get_isStaticBatchable":[{"rva":117844452,"argc":0,"ret":"bool","params":[]}],"get_tag":[{"rva":117839120,"argc":0,"ret":"string","params":[]}],"set_tag":[{"rva":117839316,"argc":1,"ret":"void","params":["string"]}],"CompareTag":[{"rva":117839528,"argc":1,"ret":"bool","params":["string"]}],"FindGameObjectWithTag":[{"rva":117842776,"argc":1,"ret":"GameObject","params":["string"]}],"FindGameObjectsWithTag":[{"rva":117844516,"argc":1,"ret":"GameObject[]","params":["string"]}],".ctor":[{"rva":117845120,"argc":1,"ret":"void","params":["string"]},{"rva":117845348,"argc":0,"ret":"void","params":[]},{"rva":117845492,"argc":2,"ret":"void","params":["string","Type[]"]}],"Internal_CreateGameObject":[{"rva":117845268,"argc":2,"ret":"void","params":["GameObject","string"]}],"Find":[{"rva":117845760,"argc":1,"ret":"GameObject","params":["string"]}],"get_scene":[{"rva":117845824,"argc":0,"ret":"Scene","params":[]}],"get_sceneCullingMask":[{"rva":117845992,"argc":0,"ret":"ulong","params":[]}],"get_gameObject":[{"rva":117846056,"argc":0,"ret":"GameObject","params":[]}],"get_scene_Injected":[{"rva":117845912,"argc":1,"ret":"void","params":["Scene"]}]},"fields":{}},"UnityEngine.Component":{"idx":30015,"methods":{"get_transform":[{"rva":117836496,"argc":0,"ret":"Transform","params":[]}],"get_gameObject":[{"rva":117836560,"argc":0,"ret":"GameObject","params":[]}],"GetComponent":[{"rva":117836624,"argc":1,"ret":"Component","params":["Type"]},{"rva":117837204,"argc":1,"ret":"Component","params":["string"]}],"GetComponentFastPath":[{"rva":117836836,"argc":2,"ret":"void","params":["Type","IntPtr"]}],"TryGetComponent":[{"rva":117836924,"argc":2,"ret":"bool","params":["Type","Component"]}],"GetComponentInChildren":[{"rva":117837284,"argc":2,"ret":"Component","params":["Type","bool"]},{"rva":117837512,"argc":1,"ret":"Component","params":["Type"]}],"GetComponentsInChildren":[{"rva":117837520,"argc":2,"ret":"Component[]","params":["Type","bool"]},{"rva":117837804,"argc":1,"ret":"Component[]","params":["Type"]}],"GetComponentInParent":[{"rva":117837900,"argc":2,"ret":"Component","params":["Type","bool"]},{"rva":117838128,"argc":1,"ret":"Component","params":["Type"]}],"GetComponentsInParent":[{"rva":117838264,"argc":2,"ret":"Component[]","params":["Type","bool"]},{"rva":117838548,"argc":1,"ret":"Component[]","params":["Type"]}],"GetComponents":[{"rva":117838556,"argc":1,"ret":"Component[]","params":["Type"]},{"rva":117838916,"argc":2,"ret":"void","params":["Type","List<Component>"]}],"GetComponentsForListInternal":[{"rva":117838828,"argc":2,"ret":"void","params":["Type","object"]}],"get_tag":[{"rva":117839004,"argc":0,"ret":"string","params":[]}],"set_tag":[{"rva":117839184,"argc":1,"ret":"void","params":["string"]}],"CompareTag":[{"rva":117839396,"argc":1,"ret":"bool","params":["string"]}],"SendMessageUpwards":[{"rva":117839608,"argc":3,"ret":"void","params":["string","object","SendMessageOptions"]},{"rva":117839712,"argc":2,"ret":"void","params":["string","object"]},{"rva":117839804,"argc":1,"ret":"void","params":["string"]},{"rva":117839892,"argc":2,"ret":"void","params":["string","SendMessageOptions"]}],"SendMessage":[{"rva":117839984,"argc":2,"ret":"void","params":["string","object"]},{"rva":117840180,"argc":1,"ret":"void","params":["string"]},{"rva":117840076,"argc":3,"ret":"void","params":["string","object","SendMessageOptions"]},{"rva":117840268,"argc":2,"ret":"void","params":["string","SendMessageOptions"]}],"BroadcastMessage":[{"rva":117840360,"argc":3,"ret":"void","params":["string","object","SendMessageOptions"]},{"rva":117840464,"argc":2,"ret":"void","params":["string","object"]},{"rva":117840556,"argc":1,"ret":"void","params":["string"]},{"rva":117840644,"argc":2,"ret":"void","params":["string","SendMessageOptions"]}],".ctor":[{"rva":117836388,"argc":0,"ret":"void","params":[]}]},"fields":{}},"UnityEngine.Transform":{"idx":30081,"methods":{".ctor":[{"rva":117896256,"argc":0,"ret":"void","params":[]}],"get_position":[{"rva":117896852,"argc":0,"ret":"Vector3","params":[]}],"set_position":[{"rva":117897028,"argc":1,"ret":"void","params":["Vector3"]}],"get_localPosition":[{"rva":117891940,"argc":0,"ret":"Vector3","params":[]}],"set_localPosition":[{"rva":117892192,"argc":1,"ret":"void","params":["Vector3"]}],"GetLocalEulerAngles":[{"rva":117897356,"argc":1,"ret":"Vector3","params":["RotationOrder"]}],"SetLocalEulerAngles":[{"rva":117897556,"argc":2,"ret":"void","params":["Vector3","RotationOrder"]}],"SetLocalEulerHint":[{"rva":117897748,"argc":1,"ret":"void","params":["Vector3"]}],"get_eulerAngles":[{"rva":117897916,"argc":0,"ret":"Vector3","params":[]}],"set_eulerAngles":[{"rva":117898060,"argc":1,"ret":"void","params":["Vector3"]}],"get_localEulerAngles":[{"rva":117898208,"argc":0,"ret":"Vector3","params":[]}],"set_localEulerAngles":[{"rva":117898352,"argc":1,"ret":"void","params":["Vector3"]}],"get_right":[{"rva":117898500,"argc":0,"ret":"Vector3","params":[]}],"set_right":[{"rva":117898636,"argc":1,"ret":"void","params":["Vector3"]}],"get_up":[{"rva":117898780,"argc":0,"ret":"Vector3","params":[]}],"set_up":[{"rva":117898916,"argc":1,"ret":"void","params":["Vector3"]}],"get_forward":[{"rva":117899060,"argc":0,"ret":"Vector3","params":[]}],"set_forward":[{"rva":117899196,"argc":1,"ret":"void","params":["Vector3"]}],"get_rotation":[{"rva":117897968,"argc":0,"ret":"Quaternion","params":[]}],"set_rotation":[{"rva":117898120,"argc":1,"ret":"void","params":["Quaternion"]}],"get_localRotation":[{"rva":117898260,"argc":0,"ret":"Quaternion","params":[]}],"set_localRotation":[{"rva":117898412,"argc":1,"ret":"void","params":["Quaternion"]}],"get_rotationOrder":[{"rva":117899556,"argc":0,"ret":"RotationOrder","params":[]}],"set_rotationOrder":[{"rva":117899684,"argc":1,"ret":"void","params":["RotationOrder"]}],"GetRotationOrderInternal":[{"rva":117899620,"argc":0,"ret":"int","params":[]}],"SetRotationOrderInternal":[{"rva":117899764,"argc":1,"ret":"void","params":["RotationOrder"]}],"get_localScale":[{"rva":117899844,"argc":0,"ret":"Vector3","params":[]}],"set_localScale":[{"rva":117900020,"argc":1,"ret":"void","params":["Vector3"]}],"get_parent":[{"rva":117896188,"argc":0,"ret":"Transform","params":[]}],"set_parent":[{"rva":117900252,"argc":1,"ret":"void","params":["Transform"]}],"get_parentInternal":[{"rva":117900188,"argc":0,"ret":"Transform","params":[]}],"set_parentInternal":[{"rva":117900468,"argc":1,"ret":"void","params":["Transform"]}],"GetParent":[{"rva":117900552,"argc":0,"ret":"Transform","params":[]}],"SetParent":[{"rva":117900616,"argc":1,"ret":"void","params":["Transform"]},{"rva":117900700,"argc":2,"ret":"void","params":["Transform","bool"]}],"get_worldToLocalMatrix":[{"rva":117900788,"argc":0,"ret":"Matrix4x4","params":[]}],"get_localToWorldMatrix":[{"rva":117894320,"argc":0,"ret":"Matrix4x4","params":[]}],"SetPositionAndRotation":[{"rva":117901068,"argc":2,"ret":"void","params":["Vector3","Quaternion"]}],"SetLocalPositionAndRotation":[{"rva":117901256,"argc":2,"ret":"void","params":["Vector3","Quaternion"]}],"GetPositionAndRotation":[{"rva":117901444,"argc":2,"ret":"void","params":["Vector3","Quaternion"]}],"GetLocalPositionAndRotation":[{"rva":117901532,"argc":2,"ret":"void","params":["Vector3","Quaternion"]}],"Translate":[{"rva":117901620,"argc":2,"ret":"void","params":["Vector3","Space"]},{"rva":117901924,"argc":1,"ret":"void","params":["Vector3"]},{"rva":117901932,"argc":4,"ret":"void","params":["float","float","float","Space"]},{"rva":117901936,"argc":3,"ret":"void","params":["float","float","float"]},{"rva":117901944,"argc":2,"ret":"void","params":["Vector3","Transform"]},{"rva":117902228,"argc":4,"ret":"void","params":["float","float","float","Transform"]}],"Rotate":[{"rva":117902232,"argc":2,"ret":"void","params":["Vector3","Space"]},{"rva":117902916,"argc":1,"ret":"void","params":["Vector3"]},{"rva":117902924,"argc":4,"ret":"void","params":["float","float","float","Space"]},{"rva":117902928,"argc":3,"ret":"void","params":["float","float","float"]},{"rva":117903136,"argc":3,"ret":"void","params":["Vector3","float","Space"]},{"rva":117903368,"argc":2,"ret":"void","params":["Vector3","float"]}],"RotateAroundInternal":[{"rva":117902936,"argc":2,"ret":"void","params":["Vector3","float"]}],"RotateAround":[{"rva":117903376,"argc":3,"ret":"void","params":["Vector3","Vector3","float"]},{"rva":117907064,"argc":2,"ret":"void","params":["Vector3","float"]}],"LookAt":[{"rva":117903676,"argc":2,"ret":"void","params":["Transform","Vector3"]},{"rva":117903872,"argc":1,"ret":"void","params":["Transform"]},{"rva":117903868,"argc":2,"ret":"void","params":["Vector3","Vector3"]},{"rva":117904220,"argc":1,"ret":"void","params":["Vector3"]}],"Internal_LookAt":[{"rva":117904120,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"TransformDirection":[{"rva":117901816,"argc":1,"ret":"Vector3","params":["Vector3"]},{"rva":117904532,"argc":3,"ret":"Vector3","params":["float","float","float"]}],"InverseTransformDirection":[{"rva":117904536,"argc":1,"ret":"Vector3","params":["Vector3"]},{"rva":117904732,"argc":3,"ret":"Vector3","params":["float","float","float"]}],"TransformVector":[{"rva":117904736,"argc":1,"ret":"Vector3","params":["Vector3"]},{"rva":117904932,"argc":3,"ret":"Vector3","params":["float","float","float"]}],"InverseTransformVector":[{"rva":117904936,"argc":1,"ret":"Vector3","params":["Vector3"]},{"rva":117905132,"argc":3,"ret":"Vector3","params":["float","float","float"]}],"TransformPoint":[{"rva":117905136,"argc":1,"ret":"Vector3","params":["Vector3"]},{"rva":117905332,"argc":3,"ret":"Vector3","params":["float","float","float"]}],"InverseTransformPoint":[{"rva":117905336,"argc":1,"ret":"Vector3","params":["Vector3"]},{"rva":117905532,"argc":3,"ret":"Vector3","params":["float","float","float"]}],"get_root":[{"rva":117905536,"argc":0,"ret":"Transform","params":[]}],"GetRoot":[{"rva":117905600,"argc":0,"ret":"Transform","params":[]}],"get_childCount":[{"rva":117905664,"argc":0,"ret":"int","params":[]}],"DetachChildren":[{"rva":117905728,"argc":0,"ret":"void","params":[]}],"SetAsFirstSibling":[{"rva":117905792,"argc":0,"ret":"void","params":[]}],"SetAsLastSibling":[{"rva":117905856,"argc":0,"ret":"void","params":[]}],"SetSiblingIndex":[{"rva":117905920,"argc":1,"ret":"void","params":["int"]}],"MoveAfterSibling":[{"rva":117906000,"argc":2,"ret":"void","params":["Transform","bool"]}],"GetSiblingIndex":[{"rva":117906088,"argc":0,"ret":"int","params":[]}],"FindRelativeTransformWithPath":[{"rva":117906152,"argc":3,"ret":"Transform","params":["Transform","string","bool"]}],"Find":[{"rva":117906240,"argc":1,"ret":"Transform","params":["string"]}],"SendTransformChangedScale":[{"rva":117906404,"argc":0,"ret":"void","params":[]}],"get_lossyScale":[{"rva":117906468,"argc":0,"ret":"Vector3","params":[]}],"IsChildOf":[{"rva":117906644,"argc":1,"ret":"bool","params":["Transform"]}],"get_hasChanged":[{"rva":117906724,"argc":0,"ret":"bool","params":[]}],"set_hasChanged":[{"rva":117906788,"argc":1,"ret":"void","params":["bool"]}],"FindChild":[{"rva":117906868,"argc":1,"ret":"Transform","params":["string"]}],"GetEnumerator":[{"rva":117906872,"argc":0,"ret":"IEnumerator","params":[]}],"RotateAroundLocal":[{"rva":117907264,"argc":2,"ret":"void","params":["Vector3","float"]}],"GetChild":[{"rva":117907464,"argc":1,"ret":"Transform","params":["int"]}],"GetChildCount":[{"rva":117907544,"argc":0,"ret":"int","params":[]}],"get_hierarchyCapacity":[{"rva":117907608,"argc":0,"ret":"int","params":[]}],"set_hierarchyCapacity":[{"rva":117907736,"argc":1,"ret":"void","params":["int"]}],"internal_getHierarchyCapacity":[{"rva":117907672,"argc":0,"ret":"int","params":[]}],"internal_setHierarchyCapacity":[{"rva":117907816,"argc":1,"ret":"void","params":["int"]}],"get_hierarchyCount":[{"rva":117907896,"argc":0,"ret":"int","params":[]}],"internal_getHierarchyCount":[{"rva":117907960,"argc":0,"ret":"int","params":[]}],"IsNonUniformScaleTransform":[{"rva":117908024,"argc":0,"ret":"bool","params":[]}],"get_constrainProportionsScale":[{"rva":117908088,"argc":0,"ret":"bool","params":[]}],"set_constrainProportionsScale":[{"rva":117908216,"argc":1,"ret":"void","params":["bool"]}],"SetConstrainProportionsScale":[{"rva":117908296,"argc":1,"ret":"void","params":["bool"]}],"IsConstrainProportionsScale":[{"rva":117908152,"argc":0,"ret":"bool","params":[]}],"get_position_Injected":[{"rva":117896948,"argc":1,"ret":"void","params":["Vector3"]}],"set_position_Injected":[{"rva":117897116,"argc":1,"ret":"void","params":["Vector3"]}],"get_localPosition_Injected":[{"rva":117897196,"argc":1,"ret":"void","params":["Vector3"]}],"set_localPosition_Injected":[{"rva":117897276,"argc":1,"ret":"void","params":["Vector3"]}],"GetLocalEulerAngles_Injected":[{"rva":117897468,"argc":2,"ret":"void","params":["RotationOrder","Vector3"]}],"SetLocalEulerAngles_Injected":[{"rva":117897660,"argc":2,"ret":"void","params":["Vector3","RotationOrder"]}],"SetLocalEulerHint_Injected":[{"rva":117897836,"argc":1,"ret":"void","params":["Vector3"]}],"get_rotation_Injected":[{"rva":117899236,"argc":1,"ret":"void","params":["Quaternion"]}],"set_rotation_Injected":[{"rva":117899316,"argc":1,"ret":"void","params":["Quaternion"]}],"get_localRotation_Injected":[{"rva":117899396,"argc":1,"ret":"void","params":["Quaternion"]}],"set_localRotation_Injected":[{"rva":117899476,"argc":1,"ret":"void","params":["Quaternion"]}],"get_localScale_Injected":[{"rva":117899940,"argc":1,"ret":"void","params":["Vector3"]}],"set_localScale_Injected":[{"rva":117900108,"argc":1,"ret":"void","params":["Vector3"]}],"get_worldToLocalMatrix_Injected":[{"rva":117900908,"argc":1,"ret":"void","params":["Matrix4x4"]}],"get_localToWorldMatrix_Injected":[{"rva":117900988,"argc":1,"ret":"void","params":["Matrix4x4"]}],"SetPositionAndRotation_Injected":[{"rva":117901168,"argc":2,"ret":"void","params":["Vector3","Quaternion"]}],"SetLocalPositionAndRotation_Injected":[{"rva":117901356,"argc":2,"ret":"void","params":["Vector3","Quaternion"]}],"RotateAroundInternal_Injected":[{"rva":117903040,"argc":2,"ret":"void","params":["Vector3","float"]}],"Internal_LookAt_Injected":[{"rva":117904356,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"TransformDirection_Injected":[{"rva":117904444,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"InverseTransformDirection_Injected":[{"rva":117904644,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"TransformVector_Injected":[{"rva":117904844,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"InverseTransformVector_Injected":[{"rva":117905044,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"TransformPoint_Injected":[{"rva":117905244,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"InverseTransformPoint_Injected":[{"rva":117905444,"argc":2,"ret":"void","params":["Vector3","Vector3"]}],"get_lossyScale_Injected":[{"rva":117906564,"argc":1,"ret":"void","params":["Vector3"]}],"RotateAround_Injected":[{"rva":117907168,"argc":2,"ret":"void","params":["Vector3","float"]}],"RotateAroundLocal_Injected":[{"rva":117907368,"argc":2,"ret":"void","params":["Vector3","float"]}]},"fields":{}},"UnityEngine.RectTransform":{"idx":30078,"methods":{"add_reapplyDrivenProperties":[{"rva":117889668,"argc":1,"ret":"void","params":["RectTransform.ReapplyDrivenProperties"]}],"remove_reapplyDrivenProperties":[{"rva":117889856,"argc":1,"ret":"void","params":["RectTransform.ReapplyDrivenProperties"]}],"get_rect":[{"rva":117890044,"argc":0,"ret":"Rect","params":[]}],"get_anchorMin":[{"rva":117890216,"argc":0,"ret":"Vector2","params":[]}],"set_anchorMin":[{"rva":117890384,"argc":1,"ret":"void","params":["Vector2"]}],"get_anchorMax":[{"rva":117890548,"argc":0,"ret":"Vector2","params":[]}],"set_anchorMax":[{"rva":117890716,"argc":1,"ret":"void","params":["Vector2"]}],"get_anchoredPosition":[{"rva":117890880,"argc":0,"ret":"Vector2","params":[]}],"set_anchoredPosition":[{"rva":117891048,"argc":1,"ret":"void","params":["Vector2"]}],"get_sizeDelta":[{"rva":117891212,"argc":0,"ret":"Vector2","params":[]}],"set_sizeDelta":[{"rva":117891380,"argc":1,"ret":"void","params":["Vector2"]}],"get_pivot":[{"rva":117891544,"argc":0,"ret":"Vector2","params":[]}],"set_pivot":[{"rva":117891712,"argc":1,"ret":"void","params":["Vector2"]}],"get_anchoredPosition3D":[{"rva":117891876,"argc":0,"ret":"Vector3","params":[]}],"set_anchoredPosition3D":[{"rva":117892036,"argc":1,"ret":"void","params":["Vector3"]}],"get_offsetMin":[{"rva":117892280,"argc":0,"ret":"Vector2","params":[]}],"set_offsetMin":[{"rva":117892376,"argc":1,"ret":"void","params":["Vector2"]}],"get_offsetMax":[{"rva":117892724,"argc":0,"ret":"Vector2","params":[]}],"set_offsetMax":[{"rva":117892896,"argc":1,"ret":"void","params":["Vector2"]}],"get_drivenByObject":[{"rva":117893252,"argc":0,"ret":"Object","params":[]}],"set_drivenByObject":[{"rva":117893316,"argc":1,"ret":"void","params":["Object"]}],"get_drivenProperties":[{"rva":117893396,"argc":0,"ret":"DrivenTransformProperties","params":[]}],"set_drivenProperties":[{"rva":117893460,"argc":1,"ret":"void","params":["DrivenTransformProperties"]}],"ForceUpdateRectTransforms":[{"rva":117893540,"argc":0,"ret":"void","params":[]}],"GetLocalCorners":[{"rva":117893604,"argc":1,"ret":"void","params":["Vector3[]"]}],"GetWorldCorners":[{"rva":117893940,"argc":1,"ret":"void","params":["Vector3[]"]}],"SetInsetAndSizeFromParentEdge":[{"rva":117894440,"argc":3,"ret":"void","params":["RectTransform.Edge","float","float"]}],"SetSizeWithCurrentAnchors":[{"rva":117894880,"argc":2,"ret":"void","params":["RectTransform.Axis","float"]}],"SendReapplyDrivenProperties":[{"rva":117895464,"argc":1,"ret":"void","params":["RectTransform"]}],"GetRectInParentSpace":[{"rva":117895588,"argc":0,"ret":"Rect","params":[]}],"GetParentSize":[{"rva":117895180,"argc":0,"ret":"Vector2","params":[]}],".ctor":[{"rva":117896252,"argc":0,"ret":"void","params":[]}],"get_rect_Injected":[{"rva":117890136,"argc":1,"ret":"void","params":["Rect"]}],"get_anchorMin_Injected":[{"rva":117890304,"argc":1,"ret":"void","params":["Vector2"]}],"set_anchorMin_Injected":[{"rva":117890468,"argc":1,"ret":"void","params":["Vector2"]}],"get_anchorMax_Injected":[{"rva":117890636,"argc":1,"ret":"void","params":["Vector2"]}],"set_anchorMax_Injected":[{"rva":117890800,"argc":1,"ret":"void","params":["Vector2"]}],"get_anchoredPosition_Injected":[{"rva":117890968,"argc":1,"ret":"void","params":["Vector2"]}],"set_anchoredPosition_Injected":[{"rva":117891132,"argc":1,"ret":"void","params":["Vector2"]}],"get_sizeDelta_Injected":[{"rva":117891300,"argc":1,"ret":"void","params":["Vector2"]}],"set_sizeDelta_Injected":[{"rva":117891464,"argc":1,"ret":"void","params":["Vector2"]}],"get_pivot_Injected":[{"rva":117891632,"argc":1,"ret":"void","params":["Vector2"]}],"set_pivot_Injected":[{"rva":117891796,"argc":1,"ret":"void","params":["Vector2"]}]},"fields":{"reapplyDrivenProperties":{"off":0,"type":"RectTransform.ReapplyDrivenProperties"}}},"UnityEngine.Behaviour":{"idx":30012,"methods":{"get_enabled":[{"rva":117836176,"argc":0,"ret":"bool","params":[]}],"set_enabled":[{"rva":117836240,"argc":1,"ret":"void","params":["bool"]}],"get_isActiveAndEnabled":[{"rva":117836320,"argc":0,"ret":"bool","params":[]}],".ctor":[{"rva":117836384,"argc":0,"ret":"void","params":[]}]},"fields":{}},"TMPro.TMP_Text":{"idx":32114,"methods":{"get_text":[{"rva":117047764,"argc":0,"ret":"string","params":[]}],"set_text":[{"rva":117048000,"argc":1,"ret":"void","params":["string"]}],"get_textPreprocessor":[{"rva":117048168,"argc":0,"ret":"ITextPreprocessor","params":[]}],"set_textPreprocessor":[{"rva":117048176,"argc":1,"ret":"void","params":["ITextPreprocessor"]}],"get_isRightToLeftText":[{"rva":117048184,"argc":0,"ret":"bool","params":[]}],"set_isRightToLeftText":[{"rva":117048192,"argc":1,"ret":"void","params":["bool"]}],"get_font":[{"rva":117048280,"argc":0,"ret":"TMP_FontAsset","params":[]}],"set_font":[{"rva":117048288,"argc":1,"ret":"void","params":["TMP_FontAsset"]}],"get_fontSharedMaterial":[{"rva":117048520,"argc":0,"ret":"Material","params":[]}],"set_fontSharedMaterial":[{"rva":117048528,"argc":1,"ret":"void","params":["Material"]}],"get_fontSharedMaterials":[{"rva":117048732,"argc":0,"ret":"Material[]","params":[]}],"set_fontSharedMaterials":[{"rva":117048748,"argc":1,"ret":"void","params":["Material[]"]}],"get_fontMaterial":[{"rva":117048836,"argc":0,"ret":"Material","params":[]}],"set_fontMaterial":[{"rva":117048856,"argc":1,"ret":"void","params":["Material"]}],"get_fontMaterials":[{"rva":117049124,"argc":0,"ret":"Material[]","params":[]}],"set_fontMaterials":[{"rva":117049144,"argc":1,"ret":"void","params":["Material[]"]}],"get_color":[{"rva":117049232,"argc":0,"ret":"Color","params":[]}],"set_color":[{"rva":117049252,"argc":1,"ret":"void","params":["Color"]}],"get_alpha":[{"rva":117049372,"argc":0,"ret":"float","params":[]}],"set_alpha":[{"rva":117049380,"argc":1,"ret":"void","params":["float"]}],"get_enableVertexGradient":[{"rva":117049424,"argc":0,"ret":"bool","params":[]}],"set_enableVertexGradient":[{"rva":117049432,"argc":1,"ret":"void","params":["bool"]}],"get_colorGradient":[{"rva":117049476,"argc":0,"ret":"VertexGradient","params":[]}],"set_colorGradient":[{"rva":117049496,"argc":1,"ret":"void","params":["VertexGradient"]}],"get_colorGradientPreset":[{"rva":117049536,"argc":0,"ret":"TMP_ColorGradient","params":[]}],"set_colorGradientPreset":[{"rva":117049544,"argc":1,"ret":"void","params":["TMP_ColorGradient"]}],"get_spriteAsset":[{"rva":117049608,"argc":0,"ret":"TMP_SpriteAsset","params":[]}],"set_spriteAsset":[{"rva":117049616,"argc":1,"ret":"void","params":["TMP_SpriteAsset"]}],"get_tintAllSprites":[{"rva":117049700,"argc":0,"ret":"bool","params":[]}],"set_tintAllSprites":[{"rva":117049708,"argc":1,"ret":"void","params":["bool"]}],"get_styleSheet":[{"rva":117049752,"argc":0,"ret":"TMP_StyleSheet","params":[]}],"set_styleSheet":[{"rva":117049760,"argc":1,"ret":"void","params":["TMP_StyleSheet"]}],"get_textStyle":[{"rva":117049844,"argc":0,"ret":"TMP_Style","params":[]}],"set_textStyle":[{"rva":117050184,"argc":1,"ret":"void","params":["TMP_Style"]}],"get_overrideColorTags":[{"rva":117050288,"argc":0,"ret":"bool","params":[]}],"set_overrideColorTags":[{"rva":117050296,"argc":1,"ret":"void","params":["bool"]}],"get_faceColor":[{"rva":117050340,"argc":0,"ret":"Color32","params":[]}],"set_faceColor":[{"rva":117051312,"argc":1,"ret":"void","params":["Color32"]}],"get_outlineColor":[{"rva":117051464,"argc":0,"ret":"Color32","params":[]}],"set_outlineColor":[{"rva":117052436,"argc":1,"ret":"void","params":["Color32"]}],"get_outlineWidth":[{"rva":117052568,"argc":0,"ret":"float","params":[]}],"set_outlineWidth":[{"rva":117052768,"argc":1,"ret":"void","params":["float"]}],"get_fontSize":[{"rva":117052884,"argc":0,"ret":"float","params":[]}],"set_fontSize":[{"rva":117052892,"argc":1,"ret":"void","params":["float"]}],"get_fontWeight":[{"rva":117052996,"argc":0,"ret":"FontWeight","params":[]}],"set_fontWeight":[{"rva":117053004,"argc":1,"ret":"void","params":["FontWeight"]}],"get_pixelsPerUnit":[{"rva":117053092,"argc":0,"ret":"float","params":[]}],"get_enableAutoSizing":[{"rva":117053456,"argc":0,"ret":"bool","params":[]}],"set_enableAutoSizing":[{"rva":117053464,"argc":1,"ret":"void","params":["bool"]}],"get_fontSizeMin":[{"rva":117053544,"argc":0,"ret":"float","params":[]}],"set_fontSizeMin":[{"rva":117053552,"argc":1,"ret":"void","params":["float"]}],"get_fontSizeMax":[{"rva":117053632,"argc":0,"ret":"float","params":[]}],"set_fontSizeMax":[{"rva":117053640,"argc":1,"ret":"void","params":["float"]}],"get_fontStyle":[{"rva":117053720,"argc":0,"ret":"FontStyles","params":[]}],"set_fontStyle":[{"rva":117053728,"argc":1,"ret":"void","params":["FontStyles"]}],"get_isUsingBold":[{"rva":117053816,"argc":0,"ret":"bool","params":[]}],"get_horizontalAlignment":[{"rva":117053824,"argc":0,"ret":"HorizontalAlignmentOptions","params":[]}],"set_horizontalAlignment":[{"rva":117053832,"argc":1,"ret":"void","params":["HorizontalAlignmentOptions"]}],"get_verticalAlignment":[{"rva":117053876,"argc":0,"ret":"VerticalAlignmentOptions","params":[]}],"set_verticalAlignment":[{"rva":117053884,"argc":1,"ret":"void","params":["VerticalAlignmentOptions"]}],"get_alignment":[{"rva":117053928,"argc":0,"ret":"TextAlignmentOptions","params":[]}],"set_alignment":[{"rva":117053944,"argc":1,"ret":"void","params":["TextAlignmentOptions"]}],"get_characterSpacing":[{"rva":117054012,"argc":0,"ret":"float","params":[]}],"set_characterSpacing":[{"rva":117054020,"argc":1,"ret":"void","params":["float"]}],"get_wordSpacing":[{"rva":117054108,"argc":0,"ret":"float","params":[]}],"set_wordSpacing":[{"rva":117054116,"argc":1,"ret":"void","params":["float"]}],"get_lineSpacing":[{"rva":117054204,"argc":0,"ret":"float","params":[]}],"set_lineSpacing":[{"rva":117054212,"argc":1,"ret":"void","params":["float"]}],"get_lineSpacingAdjustment":[{"rva":117054300,"argc":0,"ret":"float","params":[]}],"set_lineSpacingAdjustment":[{"rva":117054308,"argc":1,"ret":"void","params":["float"]}],"get_paragraphSpacing":[{"rva":117054396,"argc":0,"ret":"float","params":[]}],"set_paragraphSpacing":[{"rva":117054404,"argc":1,"ret":"void","params":["float"]}],"get_characterWidthAdjustment":[{"rva":117054492,"argc":0,"ret":"float","params":[]}],"set_characterWidthAdjustment":[{"rva":117054500,"argc":1,"ret":"void","params":["float"]}],"get_enableWordWrapping":[{"rva":117054588,"argc":0,"ret":"bool","params":[]}],"set_enableWordWrapping":[{"rva":117054596,"argc":1,"ret":"void","params":["bool"]}],"get_wordWrappingRatios":[{"rva":117054684,"argc":0,"ret":"float","params":[]}],"set_wordWrappingRatios":[{"rva":117054692,"argc":1,"ret":"void","params":["float"]}],"get_overflowMode":[{"rva":117054780,"argc":0,"ret":"TextOverflowModes","params":[]}],"set_overflowMode":[{"rva":117054788,"argc":1,"ret":"void","params":["TextOverflowModes"]}],"get_isTextOverflowing":[{"rva":117054876,"argc":0,"ret":"bool","params":[]}],"get_firstOverflowCharacterIndex":[{"rva":117054892,"argc":0,"ret":"int","params":[]}],"get_linkedTextComponent":[{"rva":117054900,"argc":0,"ret":"TMP_Text","params":[]}],"set_linkedTextComponent":[{"rva":117054908,"argc":1,"ret":"void","params":["TMP_Text"]}],"get_isTextTruncated":[{"rva":117055720,"argc":0,"ret":"bool","params":[]}],"get_enableKerning":[{"rva":117055728,"argc":0,"ret":"bool","params":[]}],"set_enableKerning":[{"rva":117055736,"argc":1,"ret":"void","params":["bool"]}],"get_extraPadding":[{"rva":117055824,"argc":0,"ret":"bool","params":[]}],"set_extraPadding":[{"rva":117055832,"argc":1,"ret":"void","params":["bool"]}],"get_richText":[{"rva":117055920,"argc":0,"ret":"bool","params":[]}],"set_richText":[{"rva":117055928,"argc":1,"ret":"void","params":["bool"]}],"get_parseCtrlCharacters":[{"rva":117056016,"argc":0,"ret":"bool","params":[]}],"set_parseCtrlCharacters":[{"rva":117056024,"argc":1,"ret":"void","params":["bool"]}],"get_isOverlay":[{"rva":117056112,"argc":0,"ret":"bool","params":[]}],"set_isOverlay":[{"rva":117056120,"argc":1,"ret":"void","params":["bool"]}],"get_isOrthographic":[{"rva":117056208,"argc":0,"ret":"bool","params":[]}],"set_isOrthographic":[{"rva":117056216,"argc":1,"ret":"void","params":["bool"]}],"get_enableCulling":[{"rva":117056260,"argc":0,"ret":"bool","params":[]}],"set_enableCulling":[{"rva":117056268,"argc":1,"ret":"void","params":["bool"]}],"get_ignoreVisibility":[{"rva":117056336,"argc":0,"ret":"bool","params":[]}],"set_ignoreVisibility":[{"rva":117056344,"argc":1,"ret":"void","params":["bool"]}],"get_horizontalMapping":[{"rva":117056372,"argc":0,"ret":"TextureMappingOptions","params":[]}],"set_horizontalMapping":[{"rva":117056380,"argc":1,"ret":"void","params":["TextureMappingOptions"]}],"get_verticalMapping":[{"rva":117056424,"argc":0,"ret":"TextureMappingOptions","params":[]}],"set_verticalMapping":[{"rva":117056432,"argc":1,"ret":"void","params":["TextureMappingOptions"]}],"get_mappingUvLineOffset":[{"rva":117056476,"argc":0,"ret":"float","params":[]}],"set_mappingUvLineOffset":[{"rva":117056484,"argc":1,"ret":"void","params":["float"]}],"get_renderMode":[{"rva":117056528,"argc":0,"ret":"TextRenderFlags","params":[]}],"set_renderMode":[{"rva":117056536,"argc":1,"ret":"void","params":["TextRenderFlags"]}],"get_geometrySortingOrder":[{"rva":117056564,"argc":0,"ret":"VertexSortingOrder","params":[]}],"set_geometrySortingOrder":[{"rva":117056572,"argc":1,"ret":"void","params":["VertexSortingOrder"]}],"get_isTextObjectScaleStatic":[{"rva":117056600,"argc":0,"ret":"bool","params":[]}],"set_isTextObjectScaleStatic":[{"rva":117056608,"argc":1,"ret":"void","params":["bool"]}],"get_vertexBufferAutoSizeReduction":[{"rva":117056752,"argc":0,"ret":"bool","params":[]}],"set_vertexBufferAutoSizeReduction":[{"rva":117056760,"argc":1,"ret":"void","params":["bool"]}],"get_firstVisibleCharacter":[{"rva":117056788,"argc":0,"ret":"int","params":[]}],"set_firstVisibleCharacter":[{"rva":117056796,"argc":1,"ret":"void","params":["int"]}],"get_maxVisibleCharacters":[{"rva":117056840,"argc":0,"ret":"int","params":[]}],"set_maxVisibleCharacters":[{"rva":117056848,"argc":1,"ret":"void","params":["int"]}],"get_maxVisibleWords":[{"rva":117056892,"argc":0,"ret":"int","params":[]}],"set_maxVisibleWords":[{"rva":117056900,"argc":1,"ret":"void","params":["int"]}],"get_maxVisibleLines":[{"rva":117056944,"argc":0,"ret":"int","params":[]}],"set_maxVisibleLines":[{"rva":117056952,"argc":1,"ret":"void","params":["int"]}],"get_useMaxVisibleDescender":[{"rva":117056996,"argc":0,"ret":"bool","params":[]}],"set_useMaxVisibleDescender":[{"rva":117057004,"argc":1,"ret":"void","params":["bool"]}],"get_pageToDisplay":[{"rva":117057048,"argc":0,"ret":"int","params":[]}],"set_pageToDisplay":[{"rva":117057056,"argc":1,"ret":"void","params":["int"]}],"get_margin":[{"rva":117057100,"argc":0,"ret":"Vector4","params":[]}],"set_margin":[{"rva":117057120,"argc":1,"ret":"void","params":["Vector4"]}],"get_textInfo":[{"rva":117057284,"argc":0,"ret":"TMP_TextInfo","params":[]}],"get_havePropertiesChanged":[{"rva":117057292,"argc":0,"ret":"bool","params":[]}],"set_havePropertiesChanged":[{"rva":117057300,"argc":1,"ret":"void","params":["bool"]}],"get_isUsingLegacyAnimationComponent":[{"rva":117057336,"argc":0,"ret":"bool","params":[]}],"set_isUsingLegacyAnimationComponent":[{"rva":117057344,"argc":1,"ret":"void","params":["bool"]}],"get_transform":[{"rva":117057352,"argc":0,"ret":"Transform","params":[]}],"get_rectTransform":[{"rva":117057524,"argc":0,"ret":"RectTransform","params":[]}],"get_autoSizeTextContainer":[{"rva":117057696,"argc":0,"ret":"bool","params":[]}],"set_autoSizeTextContainer":[{"rva":117057704,"argc":1,"ret":"void","params":["bool"]}],"get_mesh":[{"rva":117057712,"argc":0,"ret":"Mesh","params":[]}],"get_isVolumetricText":[{"rva":117057720,"argc":0,"ret":"bool","params":[]}],"set_isVolumetricText":[{"rva":117057728,"argc":1,"ret":"void","params":["bool"]}],"get_bounds":[{"rva":117057840,"argc":0,"ret":"Bounds","params":[]}],"get_textBounds":[{"rva":117058004,"argc":0,"ret":"Bounds","params":[]}],"add_OnFontAssetRequest":[{"rva":117058484,"argc":1,"ret":"void","params":["Func<int, string, TMP_FontAsset>"]}],"remove_OnFontAssetRequest":[{"rva":117058740,"argc":1,"ret":"void","params":["Func<int, string, TMP_FontAsset>"]}],"add_OnSpriteAssetRequest":[{"rva":117058996,"argc":1,"ret":"void","params":["Func<int, string, TMP_SpriteAsset>"]}],"remove_OnSpriteAssetRequest":[{"rva":117059252,"argc":1,"ret":"void","params":["Func<int, string, TMP_SpriteAsset>"]}],"add_OnPreRenderText":[{"rva":117059508,"argc":1,"ret":"void","params":["Action<TMP_TextInfo>"]}],"remove_OnPreRenderText":[{"rva":117059688,"argc":1,"ret":"void","params":["Action<TMP_TextInfo>"]}],"get_spriteAnimator":[{"rva":117059868,"argc":0,"ret":"TMP_SpriteAnimator","params":[]}],"get_flexibleHeight":[{"rva":117060144,"argc":0,"ret":"float","params":[]}],"get_flexibleWidth":[{"rva":117060152,"argc":0,"ret":"float","params":[]}],"get_minWidth":[{"rva":117060160,"argc":0,"ret":"float","params":[]}],"get_minHeight":[{"rva":117060168,"argc":0,"ret":"float","params":[]}],"get_maxWidth":[{"rva":117060176,"argc":0,"ret":"float","params":[]}],"get_maxHeight":[{"rva":117060184,"argc":0,"ret":"float","params":[]}],"get_layoutElement":[{"rva":117060192,"argc":0,"ret":"LayoutElement","params":[]}],"get_preferredWidth":[{"rva":117060364,"argc":0,"ret":"float","params":[]}],"get_preferredHeight":[{"rva":117060724,"argc":0,"ret":"float","params":[]}],"get_renderedWidth":[{"rva":117061148,"argc":0,"ret":"float","params":[]}],"get_renderedHeight":[{"rva":117061268,"argc":0,"ret":"float","params":[]}],"get_layoutPriority":[{"rva":117061396,"argc":0,"ret":"int","params":[]}],"LoadFontAsset":[{"rva":117061404,"argc":0,"ret":"void","params":[]}],"SetSharedMaterial":[{"rva":117061408,"argc":1,"ret":"void","params":["Material"]}],"GetMaterial":[{"rva":117061412,"argc":1,"ret":"Material","params":["Material"]}],"GetSharedMaterials":[{"rva":117061420,"argc":0,"ret":"Material[]","params":[]}],"SetSharedMaterials":[{"rva":117061428,"argc":1,"ret":"void","params":["Material[]"]}],"GetMaterials":[{"rva":117061432,"argc":1,"ret":"Material[]","params":["Material[]"]}],"CreateMaterialInstance":[{"rva":117061440,"argc":1,"ret":"Material","params":["Material"]}],"SetVertexColorGradient":[{"rva":117061644,"argc":1,"ret":"void","params":["TMP_ColorGradient"]}],"SetFaceColor":[{"rva":117061832,"argc":1,"ret":"void","params":["Color32"]}],"SetOutlineColor":[{"rva":117061836,"argc":1,"ret":"void","params":["Color32"]}],"SetOutlineThickness":[{"rva":117061840,"argc":1,"ret":"void","params":["float"]}],"SetShaderDepth":[{"rva":117061844,"argc":0,"ret":"void","params":[]}],"SetCulling":[{"rva":117061848,"argc":0,"ret":"void","params":[]}],"UpdateCulling":[{"rva":117061852,"argc":0,"ret":"void","params":[]}],"GetPaddingForMaterial":[{"rva":117061856,"argc":0,"ret":"float","params":[]},{"rva":117062136,"argc":1,"ret":"float","params":["Material"]}],"GetTextContainerLocalCorners":[{"rva":117062388,"argc":0,"ret":"Vector3[]","params":[]}],"ForceMeshUpdate":[{"rva":117062396,"argc":2,"ret":"void","params":["bool ignoreActiveState =","bool forceTextReparsing ="]}],"UpdateGeometry":[{"rva":117062400,"argc":2,"ret":"void","params":["Mesh","int"]}],"UpdateVertexData":[{"rva":117062404,"argc":1,"ret":"void","params":["TMP_VertexDataUpdateFlags"]},{"rva":117062408,"argc":0,"ret":"void","params":[]}],"UpdateMeshPadding":[{"rva":117062412,"argc":0,"ret":"void","params":[]}],"CrossFadeColor":[{"rva":117062416,"argc":4,"ret":"void","params":["Color","float","bool","bool"]}],"CrossFadeAlpha":[{"rva":117062556,"argc":3,"ret":"void","params":["float","float","bool"]}],"InternalCrossFadeColor":[{"rva":117062640,"argc":4,"ret":"void","params":["Color","float","bool","bool"]}],"InternalCrossFadeAlpha":[{"rva":117062644,"argc":3,"ret":"void","params":["float","float","bool"]}],"ParseInputText":[{"rva":117062648,"argc":0,"ret":"void","params":[]}],"PopulateTextBackingArray":[{"rva":117062916,"argc":1,"ret":"void","params":["string"]},{"rva":117065488,"argc":3,"ret":"void","params":["string","int","int"]},{"rva":117065744,"argc":3,"ret":"void","params":["StringBuilder","int","int"]},{"rva":117066048,"argc":3,"ret":"void","params":["char[]","int","int"]}],"PopulateTextProcessingArray":[{"rva":117062940,"argc":0,"ret":"void","params":[]}],"SetTextInternal":[{"rva":117071116,"argc":1,"ret":"void","params":["string"]}],"SetText":[{"rva":117071196,"argc":2,"ret":"void","params":["string","bool syncTextInputBox ="]},{"rva":117071336,"argc":2,"ret":"void","params":["string","float"]},{"rva":117072216,"argc":3,"ret":"void","params":["string","float","float"]},{"rva":117072244,"argc":4,"ret":"void","params":["string","float","float","float"]},{"rva":117072268,"argc":5,"ret":"void","params":["string","float","float","float","float"]},{"rva":117072288,"argc":6,"ret":"void","params":["string","float","float","float","float","float"]},{"rva":117072304,"argc":7,"ret":"void","params":["string","float","float","float","float","float","float"]},{"rva":117072316,"argc":8,"ret":"void","params":["string","float","float","float","float","float","float","float"]},{"rva":117071368,"argc":9,"ret":"void","params":["string","float","float","float","float","float","float","float","float"]},{"rva":117073064,"argc":1,"ret":"void","params":["StringBuilder"]},{"rva":117073136,"argc":3,"ret":"void","params":["StringBuilder","int","int"]},{"rva":117073232,"argc":1,"ret":"void","params":["char[]"]},{"rva":117073352,"argc":3,"ret":"void","params":["char[]","int","int"]}],"SetCharArray":[{"rva":117073356,"argc":1,"ret":"void","params":["char[]"]},{"rva":117073256,"argc":3,"ret":"void","params":["char[]","int","int"]}],"GetStyle":[{"rva":117049944,"argc":1,"ret":"TMP_Style","params":["int"]}],"ReplaceOpeningStyleTag":[{"rva":117068060,"argc":5,"ret":"bool","params":["TMP_Text.TextBackingContainer","int","int","TMP_Text.UnicodeChar[]","int"]},{"rva":117074420,"argc":5,"ret":"bool","params":["int[]","int","int","TMP_Text.UnicodeChar[]","int"]}],"ReplaceClosingStyleTag":[{"rva":117069124,"argc":4,"ret":"void","params":["TMP_Text.TextBackingContainer","int","TMP_Text.UnicodeChar[]","int"]},{"rva":117075484,"argc":4,"ret":"void","params":["int[]","int","TMP_Text.UnicodeChar[]","int"]}],"InsertOpeningStyleTag":[{"rva":117066328,"argc":4,"ret":"bool","params":["TMP_Style","int","TMP_Text.UnicodeChar[]","int"]}],"InsertClosingStyleTag":[{"rva":117070140,"argc":2,"ret":"void","params":["TMP_Text.UnicodeChar[]","int"]}],"GetMarkupTagHashCode":[{"rva":117074148,"argc":2,"ret":"int","params":["int[]","int"]},{"rva":117067804,"argc":2,"ret":"int","params":["TMP_Text.TextBackingContainer","int"]}],"GetStyleHashCode":[{"rva":117076500,"argc":3,"ret":"int","params":["int[]","int","int"]},{"rva":117073380,"argc":3,"ret":"int","params":["TMP_Text.TextBackingContainer","int","int"]}],"AddFloatToInternalTextBackingArray":[{"rva":117072324,"argc":4,"ret":"void","params":["float","int","int","int"]}],"AddIntegerToInternalTextBackingArray":[{"rva":117076712,"argc":3,"ret":"void","params":["double","int","int"]}],"InternalTextBackingArrayToString":[{"rva":117047788,"argc":0,"ret":"string","params":[]}],"SetArraySizes":[{"rva":117077016,"argc":1,"ret":"int","params":["TMP_Text.UnicodeChar[]"]}],"GetPreferredValues":[{"rva":117077024,"argc":0,"ret":"Vector2","params":[]},{"rva":117077104,"argc":2,"ret":"Vector2","params":["float","float"]},{"rva":117077576,"argc":1,"ret":"Vector2","params":["string"]},{"rva":117077876,"argc":3,"ret":"Vector2","params":["string","float","float"]}],"GetPreferredWidth":[{"rva":117060400,"argc":0,"ret":"float","params":[]},{"rva":117077296,"argc":1,"ret":"float","params":["Vector2"]}],"GetPreferredHeight":[{"rva":117060760,"argc":0,"ret":"float","params":[]},{"rva":117077400,"argc":1,"ret":"float","params":["Vector2"]}],"GetRenderedValues":[{"rva":117078092,"argc":0,"ret":"Vector2","params":[]},{"rva":117078152,"argc":1,"ret":"Vector2","params":["bool"]}],"GetRenderedWidth":[{"rva":117061208,"argc":0,"ret":"float","params":[]},{"rva":117078760,"argc":1,"ret":"float","params":["bool"]}],"GetRenderedHeight":[{"rva":117061332,"argc":0,"ret":"float","params":[]},{"rva":117078820,"argc":1,"ret":"float","params":["bool"]}],"CalculatePreferredValues":[{"rva":117078884,"argc":4,"ret":"Vector2","params":["float","Vector2","bool","bool"]}],"GetCompoundBounds":[{"rva":117112316,"argc":0,"ret":"Bounds","params":[]}],"GetCanvasSpaceClippingRect":[{"rva":117112328,"argc":0,"ret":"Rect","params":[]}],"GetTextBounds":[{"rva":117058028,"argc":0,"ret":"Bounds","params":[]},{"rva":117078212,"argc":1,"ret":"Bounds","params":["bool"]}],"AdjustLineOffset":[{"rva":117112336,"argc":3,"ret":"void","params":["int","int","float"]}],"ResizeLineExtents":[{"rva":117112564,"argc":1,"ret":"void","params":["int"]}],"GetTextInfo":[{"rva":117112972,"argc":1,"ret":"TMP_TextInfo","params":["string"]}],"ComputeMarginSize":[{"rva":117112980,"argc":0,"ret":"void","params":[]}],"InsertNewLine":[{"rva":117112984,"argc":11,"ret":"void","params":["int","float","float","float","float","float","float","float","float","bool","float"]}],"SaveWordWrappingState":[{"rva":117111444,"argc":3,"ret":"void","params":["WordWrapState","int","int"]}],"RestoreWordWrappingState":[{"rva":117110544,"argc":1,"ret":"int","params":["WordWrapState"]}],"SaveGlyphVertexInfo":[{"rva":117114196,"argc":3,"ret":"void","params":["float","float","Color32"]}],"SaveSpriteVertexInfo":[{"rva":117128012,"argc":1,"ret":"void","params":["Color32"]}],"FillCharacterVertexBuffers":[{"rva":117137880,"argc":2,"ret":"void","params":["int","int"]},{"rva":117138876,"argc":3,"ret":"void","params":["int","int","bool"]}],"FillSpriteVertexBuffers":[{"rva":117140356,"argc":2,"ret":"void","params":["int","int"]}],"DrawUnderlineMesh":[{"rva":117141352,"argc":8,"ret":"void","params":["Vector3","Vector3","int","float","float","float","float","Color32"]}],"DrawTextHighlight":[{"rva":117144680,"argc":4,"ret":"void","params":["Vector3","Vector3","int","Color32"]}],"LoadDefaultSettings":[{"rva":117145828,"argc":0,"ret":"void","params":[]}],"GetSpecialCharacters":[{"rva":117146500,"argc":1,"ret":"void","params":["TMP_FontAsset"]}],"GetEllipsisSpecialCharacter":[{"rva":117146544,"argc":1,"ret":"void","params":["TMP_FontAsset"]}],"GetUnderlineSpecialCharacter":[{"rva":117144252,"argc":1,"ret":"void","params":["TMP_FontAsset"]}],"ReplaceTagWithCharacter":[{"rva":117147112,"argc":4,"ret":"void","params":["int[]","int","int","char"]}],"GetFontAssetForWeight":[{"rva":117147220,"argc":1,"ret":"TMP_FontAsset","params":["int"]}],"GetTextElement":[{"rva":117147388,"argc":5,"ret":"TMP_TextElement","params":["uint","TMP_FontAsset","FontStyles","FontWeight","bool"]}],"SetActiveSubMeshes":[{"rva":117148368,"argc":1,"ret":"void","params":["bool"]}],"DestroySubMeshObjects":[{"rva":117148372,"argc":0,"ret":"void","params":[]}],"ClearMesh":[{"rva":117148376,"argc":0,"ret":"void","params":[]},{"rva":117148380,"argc":1,"ret":"void","params":["bool"]}],"GetParsedText":[{"rva":117148384,"argc":0,"ret":"string","params":[]}],"IsSelfOrLinkedAncestor":[{"rva":117055492,"argc":1,"ret":"bool","params":["TMP_Text"]}],"ReleaseLinkedTextComponent":[{"rva":117055184,"argc":1,"ret":"void","params":["TMP_Text"]}],"PackUV":[{"rva":117144592,"argc":3,"ret":"Vector2","params":["float","float","float"]},{"rva":117148632,"argc":2,"ret":"float","params":["float","float"]}],"InternalUpdate":[{"rva":117148728,"argc":0,"ret":"void","params":[]}],"HexToInt":[{"rva":117148732,"argc":1,"ret":"int","params":["char"]}],"GetUTF16":[{"rva":117148772,"argc":2,"ret":"int","params":["string","int"]},{"rva":117073644,"argc":2,"ret":"int","params":["int[]","int"]},{"rva":117148952,"argc":2,"ret":"int","params":["uint[]","int"]},{"rva":117149132,"argc":2,"ret":"int","params":["StringBuilder","int"]},{"rva":117067316,"argc":2,"ret":"int","params":["TMP_Text.TextBackingContainer","int"]}],"GetUTF32":[{"rva":117149312,"argc":2,"ret":"int","params":["string","int"]},{"rva":117073824,"argc":2,"ret":"int","params":["int[]","int"]},{"rva":117149636,"argc":2,"ret":"int","params":["uint[]","int"]},{"rva":117149960,"argc":2,"ret":"int","params":["StringBuilder","int"]},{"rva":117067488,"argc":2,"ret":"int","params":["TMP_Text.TextBackingContainer","int"]}],"HexCharsToColor":[{"rva":117150284,"argc":2,"ret":"Color32","params":["char[]","int"]},{"rva":117151428,"argc":3,"ret":"Color32","params":["char[]","int","int"]}],"GetAttributeParameters":[{"rva":117152000,"argc":4,"ret":"int","params":["char[]","int","int","float[]"]}],"ConvertToFloat":[{"rva":117152556,"argc":3,"ret":"float","params":["char[]","int","int"]},{"rva":117152184,"argc":4,"ret":"float","params":["char[]","int","int","int"]}],"ValidateHtmlTag":[{"rva":117087608,"argc":3,"ret":"bool","params":["TMP_Text.UnicodeChar[]","int","int"]}],".ctor":[{"rva":117152588,"argc":0,"ret":"void","params":[]}],".cctor":[{"rva":117156292,"argc":0,"ret":"void","params":[]}]},"fields":{"m_text":{"off":208,"type":"string"},"m_IsTextBackingStringDirty":{"off":216,"type":"bool"},"m_TextPreprocessor":{"off":224,"type":"ITextPreprocessor"},"m_isRightToLeft":{"off":232,"type":"bool"},"m_fontAsset":{"off":240,"type":"TMP_FontAsset"},"m_currentFontAsset":{"off":248,"type":"TMP_FontAsset"},"m_isSDFShader":{"off":256,"type":"bool"},"m_sharedMaterial":{"off":264,"type":"Material"},"m_currentMaterial":{"off":272,"type":"Material"},"m_materialReferences":{"off":0,"type":"MaterialReference[]"},"m_materialReferenceIndexLookup":{"off":8,"type":"Dictionary<int, int>"},"m_materialReferenceStack":{"off":16,"type":"TMP_TextProcessingStack<MaterialReference>"},"m_currentMaterialIndex":{"off":280,"type":"int"},"m_fontSharedMaterials":{"off":288,"type":"Material[]"},"m_fontMaterial":{"off":296,"type":"Material"},"m_fontMaterials":{"off":304,"type":"Material[]"},"m_isMaterialDirty":{"off":312,"type":"bool"},"m_fontColor32":{"off":316,"type":"Color32"},"m_fontColor":{"off":320,"type":"Color"},"s_colorWhite":{"off":104,"type":"Color32"},"m_underlineColor":{"off":336,"type":"Color32"},"m_strikethroughColor":{"off":340,"type":"Color32"},"m_enableVertexGradient":{"off":344,"type":"bool"},"m_colorMode":{"off":348,"type":"ColorMode"},"m_fontColorGradient":{"off":352,"type":"VertexGradient"},"m_fontColorGradientPreset":{"off":416,"type":"TMP_ColorGradient"},"m_spriteAsset":{"off":424,"type":"TMP_SpriteAsset"},"m_tintAllSprites":{"off":432,"type":"bool"},"m_tintSprite":{"off":433,"type":"bool"},"m_spriteColor":{"off":436,"type":"Color32"},"m_StyleSheet":{"off":440,"type":"TMP_StyleSheet"},"m_TextStyle":{"off":448,"type":"TMP_Style"},"m_TextStyleHashCode":{"off":456,"type":"int"},"m_overrideHtmlColors":{"off":460,"type":"bool"},"m_faceColor":{"off":464,"type":"Color32"},"m_outlineColor":{"off":468,"type":"Color32"},"m_outlineWidth":{"off":472,"type":"float"},"m_fontSize":{"off":476,"type":"float"},"m_currentFontSize":{"off":480,"type":"float"},"m_fontSizeBase":{"off":484,"type":"float"},"m_sizeStack":{"off":488,"type":"TMP_TextProcessingStack<float>"},"m_fontWeight":{"off":520,"type":"FontWeight"},"m_FontWeightInternal":{"off":524,"type":"FontWeight"},"m_FontWeightStack":{"off":528,"type":"TMP_TextProcessingStack<FontWeight>"},"m_enableAutoSizing":{"off":560,"type":"bool"},"m_maxFontSize":{"off":564,"type":"float"},"m_minFontSize":{"off":568,"type":"float"},"m_AutoSizeIterationCount":{"off":572,"type":"int"},"m_AutoSizeMaxIterationCount":{"off":576,"type":"int"},"m_IsAutoSizePointSizeSet":{"off":580,"type":"bool"},"m_fontSizeMin":{"off":584,"type":"float"},"m_fontSizeMax":{"off":588,"type":"float"},"m_fontStyle":{"off":592,"type":"FontStyles"},"m_FontStyleInternal":{"off":596,"type":"FontStyles"},"m_fontStyleStack":{"off":600,"type":"TMP_FontStyleStack"},"m_isUsingBold":{"off":610,"type":"bool"},"m_HorizontalAlignment":{"off":612,"type":"HorizontalAlignmentOptions"},"m_VerticalAlignment":{"off":616,"type":"VerticalAlignmentOptions"},"m_textAlignment":{"off":620,"type":"TextAlignmentOptions"},"m_lineJustification":{"off":624,"type":"HorizontalAlignmentOptions"},"m_lineJustificationStack":{"off":632,"type":"TMP_TextProcessingStack<HorizontalAlignmentOptions>"},"m_textContainerLocalCorners":{"off":664,"type":"Vector3[]"},"m_characterSpacing":{"off":672,"type":"float"},"m_cSpacing":{"off":676,"type":"float"},"m_monoSpacing":{"off":680,"type":"float"},"m_wordSpacing":{"off":684,"type":"float"},"m_lineSpacing":{"off":688,"type":"float"},"m_lineSpacingDelta":{"off":692,"type":"float"},"m_lineHeight":{"off":696,"type":"float"},"m_IsDrivenLineSpacing":{"off":700,"type":"bool"},"m_lineSpacingMax":{"off":704,"type":"float"},"m_paragraphSpacing":{"off":708,"type":"float"},"m_charWidthMaxAdj":{"off":712,"type":"float"},"m_charWidthAdjDelta":{"off":716,"type":"float"},"m_enableWordWrapping":{"off":720,"type":"bool"},"m_isCharacterWrappingEnabled":{"off":721,"type":"bool"},"m_isNonBreakingSpace":{"off":722,"type":"bool"},"m_isIgnoringAlignment":{"off":723,"type":"bool"},"m_wordWrappingRatios":{"off":724,"type":"float"},"m_overflowMode":{"off":728,"type":"TextOverflowModes"},"m_firstOverflowCharacterIndex":{"off":732,"type":"int"},"m_linkedTextComponent":{"off":736,"type":"TMP_Text"},"parentLinkedComponent":{"off":744,"type":"TMP_Text"},"m_isTextTruncated":{"off":752,"type":"bool"},"m_enableKerning":{"off":753,"type":"bool"},"m_GlyphHorizontalAdvanceAdjustment":{"off":756,"type":"float"},"m_enableExtraPadding":{"off":760,"type":"bool"},"checkPaddingRequired":{"off":761,"type":"bool"},"m_isRichText":{"off":762,"type":"bool"},"m_parseCtrlCharacters":{"off":763,"type":"bool"},"m_isOverlay":{"off":764,"type":"bool"},"m_isOrthographic":{"off":765,"type":"bool"},"m_isCullingEnabled":{"off":766,"type":"bool"},"m_isMaskingEnabled":{"off":767,"type":"bool"},"isMaskUpdateRequired":{"off":768,"type":"bool"},"m_ignoreCulling":{"off":769,"type":"bool"},"m_horizontalMapping":{"off":772,"type":"TextureMappingOptions"},"m_verticalMapping":{"off":776,"type":"TextureMappingOptions"},"m_uvLineOffset":{"off":780,"type":"float"},"m_renderMode":{"off":784,"type":"TextRenderFlags"},"m_geometrySortingOrder":{"off":788,"type":"VertexSortingOrder"},"m_IsTextObjectScaleStatic":{"off":792,"type":"bool"},"m_VertexBufferAutoSizeReduction":{"off":793,"type":"bool"},"m_firstVisibleCharacter":{"off":796,"type":"int"},"m_maxVisibleCharacters":{"off":800,"type":"int"},"m_maxVisibleWords":{"off":804,"type":"int"},"m_maxVisibleLines":{"off":808,"type":"int"},"m_useMaxVisibleDescender":{"off":812,"type":"bool"},"m_pageToDisplay":{"off":816,"type":"int"},"m_isNewPage":{"off":820,"type":"bool"},"m_margin":{"off":824,"type":"Vector4"},"m_marginLeft":{"off":840,"type":"float"},"m_marginRight":{"off":844,"type":"float"},"m_marginWidth":{"off":848,"type":"float"},"m_marginHeight":{"off":852,"type":"float"},"m_width":{"off":856,"type":"float"},"m_textInfo":{"off":864,"type":"TMP_TextInfo"},"m_havePropertiesChanged":{"off":872,"type":"bool"},"m_isUsingLegacyAnimationComponent":{"off":873,"type":"bool"},"m_transform":{"off":880,"type":"Transform"},"m_rectTransform":{"off":888,"type":"RectTransform"},"m_PreviousRectTransformSize":{"off":896,"type":"Vector2"},"m_PreviousPivotPosition":{"off":904,"type":"Vector2"},"m_autoSizeTextContainer":{"off":913,"type":"bool"},"m_mesh":{"off":920,"type":"Mesh"},"m_isVolumetricText":{"off":928,"type":"bool"},"OnFontAssetRequest":{"off":112,"type":"Func<int, string, TMP_FontAsset>"},"OnSpriteAssetRequest":{"off":120,"type":"Func<int, string, TMP_SpriteAsset>"},"OnPreRenderText":{"off":936,"type":"Action<TMP_TextInfo>"},"m_spriteAnimator":{"off":944,"type":"TMP_SpriteAnimator"},"m_flexibleHeight":{"off":952,"type":"float"},"m_flexibleWidth":{"off":956,"type":"float"},"m_minWidth":{"off":960,"type":"float"},"m_minHeight":{"off":964,"type":"float"},"m_maxWidth":{"off":968,"type":"float"},"m_maxHeight":{"off":972,"type":"float"},"m_LayoutElement":{"off":976,"type":"LayoutElement"},"m_preferredWidth":{"off":984,"type":"float"},"m_renderedWidth":{"off":988,"type":"float"},"m_isPreferredWidthDirty":{"off":992,"type":"bool"},"m_preferredHeight":{"off":996,"type":"float"},"m_renderedHeight":{"off":1000,"type":"float"},"m_isPreferredHeightDirty":{"off":1004,"type":"bool"},"m_isCalculatingPreferredValues":{"off":1005,"type":"bool"},"m_layoutPriority":{"off":1008,"type":"int"},"m_isLayoutDirty":{"off":1012,"type":"bool"},"m_isAwake":{"off":1013,"type":"bool"},"m_isWaitingOnResourceLoad":{"off":1014,"type":"bool"},"m_inputSource":{"off":1016,"type":"TMP_Text.TextInputSources"},"m_fontScaleMultiplier":{"off":1020,"type":"float"},"m_htmlTag":{"off":128,"type":"char[]"},"m_xmlAttribute":{"off":136,"type":"RichTextTagAttribute[]"},"m_attributeParameterValues":{"off":144,"type":"float[]"},"tag_LineIndent":{"off":1024,"type":"float"},"tag_Indent":{"off":1028,"type":"float"},"m_indentStack":{"off":1032,"type":"TMP_TextProcessingStack<float>"},"tag_NoParsing":{"off":1064,"type":"bool"},"m_isParsingText":{"off":1065,"type":"bool"},"m_FXMatrix":{"off":1068,"type":"Matrix4x4"},"m_isFXMatrixSet":{"off":1132,"type":"bool"},"m_TextProcessingArray":{"off":1136,"type":"TMP_Text.UnicodeChar[]"},"m_InternalTextProcessingArraySize":{"off":1144,"type":"int"},"m_internalCharacterInfo":{"off":1152,"type":"TMP_CharacterInfo[]"},"m_totalCharacterCount":{"off":1160,"type":"int"},"m_SavedWordWrapState":{"off":152,"type":"WordWrapState"},"m_SavedLineState":{"off":1040,"type":"WordWrapState"},"m_SavedEllipsisState":{"off":1928,"type":"WordWrapState"},"m_SavedLastValidState":{"off":2816,"type":"WordWrapState"},"m_SavedSoftLineBreakState":{"off":3704,"type":"WordWrapState"},"m_EllipsisInsertionCandidateStack":{"off":4592,"type":"TMP_TextProcessingStack<WordWrapState>"},"m_characterCount":{"off":1164,"type":"int"},"m_firstCharacterOfLine":{"off":1168,"type":"int"},"m_firstVisibleCharacterOfLine":{"off":1172,"type":"int"},"m_lastCharacterOfLine":{"off":1176,"type":"int"},"m_lastVisibleCharacterOfLine":{"off":1180,"type":"int"},"m_lineNumber":{"off":1184,"type":"int"},"m_lineVisibleCharacterCount":{"off":1188,"type":"int"},"m_pageNumber":{"off":1192,"type":"int"},"m_PageAscender":{"off":1196,"type":"float"},"m_maxTextAscender":{"off":1200,"type":"float"},"m_maxCapHeight":{"off":1204,"type":"float"},"m_ElementAscender":{"off":1208,"type":"float"},"m_ElementDescender":{"off":1212,"type":"float"},"m_maxLineAscender":{"off":1216,"type":"float"},"m_maxLineDescender":{"off":1220,"type":"float"},"m_startOfLineAscender":{"off":1224,"type":"float"},"m_startOfLineDescender":{"off":1228,"type":"float"},"m_lineOffset":{"off":1232,"type":"float"},"m_meshExtents":{"off":1236,"type":"Extents"},"m_htmlColor":{"off":1252,"type":"Color32"},"m_colorStack":{"off":1256,"type":"TMP_TextProcessingStack<Color32>"},"m_underlineColorStack":{"off":1288,"type":"TMP_TextProcessingStack<Color32>"},"m_strikethroughColorStack":{"off":1320,"type":"TMP_TextProcessingStack<Color32>"},"m_HighlightStateStack":{"off":1352,"type":"TMP_TextProcessingStack<HighlightState>"},"m_colorGradientPreset":{"off":1400,"type":"TMP_ColorGradient"},"m_colorGradientStack":{"off":1408,"type":"TMP_TextProcessingStack<TMP_ColorGradient>"},"m_colorGradientPresetIsTinted":{"off":1448,"type":"bool"},"m_tabSpacing":{"off":1452,"type":"float"},"m_spacing":{"off":1456,"type":"float"},"m_TextStyleStacks":{"off":1464,"type":"TMP_TextProcessingStack<int>[]"},"m_TextStyleStackDepth":{"off":1472,"type":"int"},"m_ItalicAngleStack":{"off":1480,"type":"TMP_TextProcessingStack<int>"},"m_ItalicAngle":{"off":1512,"type":"int"},"m_actionStack":{"off":1520,"type":"TMP_TextProcessingStack<int>"},"m_padding":{"off":1552,"type":"float"},"m_baselineOffset":{"off":1556,"type":"float"},"m_baselineOffsetStack":{"off":1560,"type":"TMP_TextProcessingStack<float>"},"m_xAdvance":{"off":1592,"type":"float"},"m_textElementType":{"off":1596,"type":"TMP_TextElementType"},"m_cached_TextElement":{"off":1600,"type":"TMP_TextElement"},"m_Ellipsis":{"off":1608,"type":"TMP_Text.SpecialCharacter"},"m_Underline":{"off":1640,"type":"TMP_Text.SpecialCharacter"},"m_defaultSpriteAsset":{"off":1672,"type":"TMP_SpriteAsset"},"m_currentSpriteAsset":{"off":1680,"type":"TMP_SpriteAsset"},"m_spriteCount":{"off":1688,"type":"int"},"m_spriteIndex":{"off":1692,"type":"int"},"m_spriteAnimationID":{"off":1696,"type":"int"},"k_ParseTextMarker":{"off":5512,"type":"ProfilerMarker"},"k_InsertNewLineMarker":{"off":5520,"type":"ProfilerMarker"},"m_ignoreActiveState":{"off":1700,"type":"bool"},"m_TextBackingArray":{"off":1704,"type":"TMP_Text.TextBackingContainer"},"k_Power":{"off":1720,"type":"Decimal[]"},"k_LargePositiveVector2":{"off":5528,"type":"Vector2"},"k_LargeNegativeVector2":{"off":5536,"type":"Vector2"},"k_LargePositiveFloat":{"off":5544,"type":"float"},"k_LargeNegativeFloat":{"off":5548,"type":"float"},"k_LargePositiveInt":{"off":5552,"type":"int"},"k_LargeNegativeInt":{"off":5556,"type":"int"}}},"TMPro.TextMeshProUGUI":{"idx":32002,"methods":{"get_materialForRendering":[{"rva":116901784,"argc":0,"ret":"Material","params":[]}],"get_autoSizeTextContainer":[{"rva":116901892,"argc":0,"ret":"bool","params":[]}],"set_autoSizeTextContainer":[{"rva":116901900,"argc":1,"ret":"void","params":["bool"]}],"get_mesh":[{"rva":116902060,"argc":0,"ret":"Mesh","params":[]}],"get_canvasRenderer":[{"rva":116902068,"argc":0,"ret":"CanvasRenderer","params":[]}],"CalculateLayoutInputHorizontal":[{"rva":116902240,"argc":0,"ret":"void","params":[]}],"CalculateLayoutInputVertical":[{"rva":116902244,"argc":0,"ret":"void","params":[]}],"SetVerticesDirty":[{"rva":116902248,"argc":0,"ret":"void","params":[]}],"SetLayoutDirty":[{"rva":116902492,"argc":0,"ret":"void","params":[]}],"SetMaterialDirty":[{"rva":116902744,"argc":0,"ret":"void","params":[]}],"SetAllDirty":[{"rva":116902996,"argc":0,"ret":"void","params":[]}],"DelayedGraphicRebuild":[{"rva":116903076,"argc":0,"ret":"IEnumerator","params":[]}],"DelayedMaterialRebuild":[{"rva":116903248,"argc":0,"ret":"IEnumerator","params":[]}],"Rebuild":[{"rva":116903420,"argc":1,"ret":"void","params":["CanvasUpdate"]}],"UpdateSubObjectPivot":[{"rva":116904328,"argc":0,"ret":"void","params":[]}],"GetModifiedMaterial":[{"rva":116904560,"argc":1,"ret":"Material","params":["Material"]}],"UpdateMaterial":[{"rva":116904844,"argc":0,"ret":"void","params":[]}],"get_maskOffset":[{"rva":116905092,"argc":0,"ret":"Vector4","params":[]}],"set_maskOffset":[{"rva":116905112,"argc":1,"ret":"void","params":["Vector4"]}],"RecalculateClipping":[{"rva":116906048,"argc":0,"ret":"void","params":[]}],"Cull":[{"rva":116906056,"argc":2,"ret":"void","params":["Rect","bool"]}],"UpdateCulling":[{"rva":116906608,"argc":0,"ret":"void","params":[]}],"UpdateMeshPadding":[{"rva":116907076,"argc":0,"ret":"void","params":[]}],"InternalCrossFadeColor":[{"rva":116907332,"argc":4,"ret":"void","params":["Color","float","bool","bool"]}],"InternalCrossFadeAlpha":[{"rva":116907556,"argc":3,"ret":"void","params":["float","float","bool"]}],"ForceMeshUpdate":[{"rva":116907724,"argc":2,"ret":"void","params":["bool ignoreActiveState =","bool forceTextReparsing ="]}],"GetTextInfo":[{"rva":116907908,"argc":1,"ret":"TMP_TextInfo","params":["string"]}],"ClearMesh":[{"rva":116908156,"argc":0,"ret":"void","params":[]}],"add_OnPreRenderText":[{"rva":116908416,"argc":1,"ret":"void","params":["Action<TMP_TextInfo>"]}],"remove_OnPreRenderText":[{"rva":116908596,"argc":1,"ret":"void","params":["Action<TMP_TextInfo>"]}],"UpdateGeometry":[{"rva":116908776,"argc":2,"ret":"void","params":["Mesh","int"]}],"UpdateVertexData":[{"rva":116908908,"argc":1,"ret":"void","params":["TMP_VertexDataUpdateFlags"]},{"rva":116909404,"argc":0,"ret":"void","params":[]}],"UpdateFontAsset":[{"rva":116909948,"argc":0,"ret":"void","params":[]}],"Awake":[{"rva":116909964,"argc":0,"ret":"void","params":[]}],"OnEnable":[{"rva":116911028,"argc":0,"ret":"void","params":[]}],"OnDisable":[{"rva":116911724,"argc":0,"ret":"void","params":[]}],"OnDestroy":[{"rva":116912152,"argc":0,"ret":"void","params":[]}],"LoadFontAsset":[{"rva":116912528,"argc":0,"ret":"void","params":[]}],"GetCanvas":[{"rva":116911364,"argc":0,"ret":"Canvas","params":[]}],"UpdateEnvMapMatrix":[{"rva":116914092,"argc":0,"ret":"void","params":[]}],"EnableMasking":[{"rva":116914704,"argc":0,"ret":"void","params":[]}],"DisableMasking":[{"rva":116915160,"argc":0,"ret":"void","params":[]}],"UpdateMask":[{"rva":116905168,"argc":0,"ret":"void","params":[]}],"GetMaterial":[{"rva":116915164,"argc":1,"ret":"Material","params":["Material"]}],"GetMaterials":[{"rva":116915508,"argc":1,"ret":"Material[]","params":["Material[]"]}],"SetSharedMaterial":[{"rva":116915984,"argc":1,"ret":"void","params":["Material"]}],"GetSharedMaterials":[{"rva":116916064,"argc":0,"ret":"Material[]","params":[]}],"SetSharedMaterials":[{"rva":116916496,"argc":1,"ret":"void","params":["Material[]"]}],"SetOutlineThickness":[{"rva":116917600,"argc":1,"ret":"void","params":["float"]}],"SetFaceColor":[{"rva":116918064,"argc":1,"ret":"void","params":["Color32"]}],"SetOutlineColor":[{"rva":116918388,"argc":1,"ret":"void","params":["Color32"]}],"SetShaderDepth":[{"rva":116918712,"argc":0,"ret":"void","params":[]}],"SetCulling":[{"rva":116919040,"argc":0,"ret":"void","params":[]}],"SetPerspectiveCorrection":[{"rva":116919796,"argc":0,"ret":"void","params":[]}],"SetMeshArrays":[{"rva":116919952,"argc":1,"ret":"void","params":["int"]}],"SetArraySizes":[{"rva":116920136,"argc":1,"ret":"int","params":["TMP_Text.UnicodeChar[]"]}],"ComputeMarginSize":[{"rva":116928144,"argc":0,"ret":"void","params":[]}],"OnDidApplyAnimationProperties":[{"rva":116928452,"argc":0,"ret":"void","params":[]}],"OnCanvasHierarchyChanged":[{"rva":116928520,"argc":0,"ret":"void","params":[]}],"OnTransformParentChanged":[{"rva":116928848,"argc":0,"ret":"void","params":[]}],"OnRectTransformDimensionsChange":[{"rva":116928940,"argc":0,"ret":"void","params":[]}],"InternalUpdate":[{"rva":116929456,"argc":0,"ret":"void","params":[]}],"OnPreRenderCanvas":[{"rva":116903664,"argc":0,"ret":"void","params":[]}],"GenerateTextMesh":[{"rva":116835052,"argc":0,"ret":"void","params":[]}],"GetTextContainerLocalCorners":[{"rva":116930136,"argc":0,"ret":"Vector3[]","params":[]}],"SetActiveSubMeshes":[{"rva":116930312,"argc":1,"ret":"void","params":["bool"]}],"DestroySubMeshObjects":[{"rva":116930592,"argc":0,"ret":"void","params":[]}],"GetCompoundBounds":[{"rva":116930824,"argc":0,"ret":"Bounds","params":[]}],"GetCanvasSpaceClippingRect":[{"rva":116931412,"argc":0,"ret":"Rect","params":[]}],"UpdateSDFScale":[{"rva":116929628,"argc":1,"ret":"void","params":["float"]}],".ctor":[{"rva":116931900,"argc":0,"ret":"void","params":[]}],".cctor":[{"rva":116932120,"argc":0,"ret":"void","params":[]}]},"fields":{"m_isRebuildingLayout":{"off":1728,"type":"bool"},"m_DelayedGraphicRebuild":{"off":1736,"type":"Coroutine"},"m_DelayedMaterialRebuild":{"off":1744,"type":"Coroutine"},"m_ClipRect":{"off":1752,"type":"Rect"},"m_ValidRect":{"off":1768,"type":"bool"},"OnPreRenderText":{"off":1776,"type":"Action<TMP_TextInfo>"},"m_hasFontAssetChanged":{"off":1784,"type":"bool"},"m_subTextObjects":{"off":1792,"type":"TMP_SubMeshUI[]"},"m_previousLossyScaleY":{"off":1800,"type":"float"},"m_RectTransformCorners":{"off":1808,"type":"Vector3[]"},"m_canvasRenderer":{"off":1816,"type":"CanvasRenderer"},"m_canvas":{"off":1824,"type":"Canvas"},"m_CanvasScaleFactor":{"off":1832,"type":"float"},"m_isFirstAllocation":{"off":1836,"type":"bool"},"m_max_characters":{"off":1840,"type":"int"},"m_baseMaterial":{"off":1848,"type":"Material"},"m_isScrollRegionSet":{"off":1856,"type":"bool"},"m_maskOffset":{"off":1860,"type":"Vector4"},"m_EnvMapMatrix":{"off":1876,"type":"Matrix4x4"},"m_isRegisteredForEvents":{"off":1940,"type":"bool"},"k_GenerateTextMarker":{"off":0,"type":"ProfilerMarker"},"k_SetArraySizesMarker":{"off":8,"type":"ProfilerMarker"},"k_GenerateTextPhaseIMarker":{"off":16,"type":"ProfilerMarker"},"k_ParseMarkupTextMarker":{"off":24,"type":"ProfilerMarker"},"k_CharacterLookupMarker":{"off":32,"type":"ProfilerMarker"},"k_HandleGPOSFeaturesMarker":{"off":40,"type":"ProfilerMarker"},"k_CalculateVerticesPositionMarker":{"off":48,"type":"ProfilerMarker"},"k_ComputeTextMetricsMarker":{"off":56,"type":"ProfilerMarker"},"k_HandleVisibleCharacterMarker":{"off":64,"type":"ProfilerMarker"},"k_HandleWhiteSpacesMarker":{"off":72,"type":"ProfilerMarker"},"k_HandleHorizontalLineBreakingMarker":{"off":80,"type":"ProfilerMarker"},"k_HandleVerticalLineBreakingMarker":{"off":88,"type":"ProfilerMarker"},"k_SaveGlyphVertexDataMarker":{"off":96,"type":"ProfilerMarker"},"k_ComputeCharacterAdvanceMarker":{"off":104,"type":"ProfilerMarker"},"k_HandleCarriageReturnMarker":{"off":112,"type":"ProfilerMarker"},"k_HandleLineTerminationMarker":{"off":120,"type":"ProfilerMarker"},"k_SavePageInfoMarker":{"off":128,"type":"ProfilerMarker"},"k_SaveProcessingStatesMarker":{"off":136,"type":"ProfilerMarker"},"k_GenerateTextPhaseIIMarker":{"off":144,"type":"ProfilerMarker"},"k_GenerateTextPhaseIIIMarker":{"off":152,"type":"ProfilerMarker"}}},"UnityEngine.UI.LayoutElement":{"idx":32654,"methods":{"get_ignoreLayout":[{"rva":120137780,"argc":0,"ret":"bool","params":[]}],"set_ignoreLayout":[{"rva":120137788,"argc":1,"ret":"void","params":["bool"]}],"CalculateLayoutInputHorizontal":[{"rva":120138092,"argc":0,"ret":"void","params":[]}],"CalculateLayoutInputVertical":[{"rva":120138096,"argc":0,"ret":"void","params":[]}],"get_minWidth":[{"rva":120138100,"argc":0,"ret":"float","params":[]}],"set_minWidth":[{"rva":120138108,"argc":1,"ret":"void","params":["float"]}],"get_minHeight":[{"rva":120138240,"argc":0,"ret":"float","params":[]}],"set_minHeight":[{"rva":120138248,"argc":1,"ret":"void","params":["float"]}],"get_preferredWidth":[{"rva":120138380,"argc":0,"ret":"float","params":[]}],"set_preferredWidth":[{"rva":120138388,"argc":1,"ret":"void","params":["float"]}],"get_preferredHeight":[{"rva":120138520,"argc":0,"ret":"float","params":[]}],"set_preferredHeight":[{"rva":120138528,"argc":1,"ret":"void","params":["float"]}],"get_flexibleWidth":[{"rva":120138660,"argc":0,"ret":"float","params":[]}],"set_flexibleWidth":[{"rva":120138668,"argc":1,"ret":"void","params":["float"]}],"get_flexibleHeight":[{"rva":120138800,"argc":0,"ret":"float","params":[]}],"set_flexibleHeight":[{"rva":120138808,"argc":1,"ret":"void","params":["float"]}],"get_layoutPriority":[{"rva":120138940,"argc":0,"ret":"int","params":[]}],"set_layoutPriority":[{"rva":120138948,"argc":1,"ret":"void","params":["int"]}],".ctor":[{"rva":120139068,"argc":0,"ret":"void","params":[]}],"OnEnable":[{"rva":120139100,"argc":0,"ret":"void","params":[]}],"OnTransformParentChanged":[{"rva":120139140,"argc":0,"ret":"void","params":[]}],"OnDisable":[{"rva":120139144,"argc":0,"ret":"void","params":[]}],"OnDidApplyAnimationProperties":[{"rva":120139184,"argc":0,"ret":"void","params":[]}],"OnBeforeTransformParentChanged":[{"rva":120139188,"argc":0,"ret":"void","params":[]}],"SetDirty":[{"rva":120137908,"argc":0,"ret":"void","params":[]}]},"fields":{"m_IgnoreLayout":{"off":24,"type":"bool"},"m_MinWidth":{"off":28,"type":"float"},"m_MinHeight":{"off":32,"type":"float"},"m_PreferredWidth":{"off":36,"type":"float"},"m_PreferredHeight":{"off":40,"type":"float"},"m_FlexibleWidth":{"off":44,"type":"float"},"m_FlexibleHeight":{"off":48,"type":"float"},"m_LayoutPriority":{"off":52,"type":"int"}}},"UnityEngine.UI.LayoutRebuilder":{"idx":32658,"methods":{"Initialize":[{"rva":120140868,"argc":1,"ret":"void","params":["RectTransform"]}],"Clear":[{"rva":120140936,"argc":0,"ret":"void","params":[]}],".cctor":[{"rva":120140984,"argc":0,"ret":"void","params":[]}],"ReapplyDrivenProperties":[{"rva":120141484,"argc":1,"ret":"void","params":["RectTransform"]}],"get_transform":[{"rva":120141580,"argc":0,"ret":"Transform","params":[]}],"IsDestroyed":[{"rva":120141588,"argc":0,"ret":"bool","params":[]}],"StripDisabledBehavioursFromList":[{"rva":120141696,"argc":1,"ret":"void","params":["List<Component>"]}],"ForceRebuildLayoutImmediate":[{"rva":120141960,"argc":1,"ret":"void","params":["RectTransform"]}],"Rebuild":[{"rva":120142172,"argc":1,"ret":"void","params":["CanvasUpdate"]}],"PerformLayoutControl":[{"rva":120143688,"argc":2,"ret":"void","params":["RectTransform","UnityAction<Component>"]}],"PerformLayoutCalculation":[{"rva":120142924,"argc":2,"ret":"void","params":["RectTransform","UnityAction<Component>"]}],"MarkLayoutForRebuild":[{"rva":120121784,"argc":1,"ret":"void","params":["RectTransform"]}],"ValidController":[{"rva":120144660,"argc":2,"ret":"bool","params":["RectTransform","List<Component>"]}],"MarkLayoutRootForRebuild":[{"rva":120145156,"argc":1,"ret":"void","params":["RectTransform"]}],"LayoutComplete":[{"rva":120145496,"argc":0,"ret":"void","params":[]}],"GraphicUpdateComplete":[{"rva":120145636,"argc":0,"ret":"void","params":[]}],"GetHashCode":[{"rva":120145640,"argc":0,"ret":"int","params":[]}],"Equals":[{"rva":120145648,"argc":1,"ret":"bool","params":["object"]}],"ToString":[{"rva":120145732,"argc":0,"ret":"string","params":[]}],".ctor":[{"rva":120145852,"argc":0,"ret":"void","params":[]}]},"fields":{"m_ToRebuild":{"off":16,"type":"RectTransform"},"m_CachedHashFromTransform":{"off":24,"type":"int"},"s_Rebuilders":{"off":0,"type":"ObjectPool<LayoutRebuilder>"}}},"UnityEngine.UI.ScrollRect":{"idx":32681,"methods":{"get_content":[{"rva":120182516,"argc":0,"ret":"RectTransform","params":[]}],"set_content":[{"rva":120182524,"argc":1,"ret":"void","params":["RectTransform"]}],"get_horizontal":[{"rva":120182532,"argc":0,"ret":"bool","params":[]}],"set_horizontal":[{"rva":120182540,"argc":1,"ret":"void","params":["bool"]}],"get_vertical":[{"rva":120182548,"argc":0,"ret":"bool","params":[]}],"set_vertical":[{"rva":120182556,"argc":1,"ret":"void","params":["bool"]}],"get_movementType":[{"rva":120182564,"argc":0,"ret":"ScrollRect.MovementType","params":[]}],"set_movementType":[{"rva":120182572,"argc":1,"ret":"void","params":["ScrollRect.MovementType"]}],"get_elasticity":[{"rva":120182580,"argc":0,"ret":"float","params":[]}],"set_elasticity":[{"rva":120182588,"argc":1,"ret":"void","params":["float"]}],"get_inertia":[{"rva":120182596,"argc":0,"ret":"bool","params":[]}],"set_inertia":[{"rva":120182604,"argc":1,"ret":"void","params":["bool"]}],"get_decelerationRate":[{"rva":120182612,"argc":0,"ret":"float","params":[]}],"set_decelerationRate":[{"rva":120182620,"argc":1,"ret":"void","params":["float"]}],"get_scrollSensitivity":[{"rva":120182628,"argc":0,"ret":"float","params":[]}],"set_scrollSensitivity":[{"rva":120182636,"argc":1,"ret":"void","params":["float"]}],"get_viewport":[{"rva":120182644,"argc":0,"ret":"RectTransform","params":[]}],"set_viewport":[{"rva":120182652,"argc":1,"ret":"void","params":["RectTransform"]}],"get_horizontalScrollbar":[{"rva":120182900,"argc":0,"ret":"Scrollbar","params":[]}],"set_horizontalScrollbar":[{"rva":120182908,"argc":1,"ret":"void","params":["Scrollbar"]}],"get_verticalScrollbar":[{"rva":120183320,"argc":0,"ret":"Scrollbar","params":[]}],"set_verticalScrollbar":[{"rva":120183328,"argc":1,"ret":"void","params":["Scrollbar"]}],"get_horizontalScrollbarVisibility":[{"rva":120183740,"argc":0,"ret":"ScrollRect.ScrollbarVisibility","params":[]}],"set_horizontalScrollbarVisibility":[{"rva":120183748,"argc":1,"ret":"void","params":["ScrollRect.ScrollbarVisibility"]}],"get_verticalScrollbarVisibility":[{"rva":120183756,"argc":0,"ret":"ScrollRect.ScrollbarVisibility","params":[]}],"set_verticalScrollbarVisibility":[{"rva":120183764,"argc":1,"ret":"void","params":["ScrollRect.ScrollbarVisibility"]}],"get_horizontalScrollbarSpacing":[{"rva":120183772,"argc":0,"ret":"float","params":[]}],"set_horizontalScrollbarSpacing":[{"rva":120183780,"argc":1,"ret":"void","params":["float"]}],"get_verticalScrollbarSpacing":[{"rva":120183920,"argc":0,"ret":"float","params":[]}],"set_verticalScrollbarSpacing":[{"rva":120183928,"argc":1,"ret":"void","params":["float"]}],"get_onValueChanged":[{"rva":120183936,"argc":0,"ret":"ScrollRect.ScrollRectEvent","params":[]}],"set_onValueChanged":[{"rva":120183944,"argc":1,"ret":"void","params":["ScrollRect.ScrollRectEvent"]}],"get_viewRect":[{"rva":120183952,"argc":0,"ret":"RectTransform","params":[]}],"get_velocity":[{"rva":120184228,"argc":0,"ret":"Vector2","params":[]}],"set_velocity":[{"rva":120184236,"argc":1,"ret":"void","params":["Vector2"]}],"get_rectTransform":[{"rva":120184244,"argc":0,"ret":"RectTransform","params":[]}],".ctor":[{"rva":120184412,"argc":0,"ret":"void","params":[]}],"Rebuild":[{"rva":120184784,"argc":1,"ret":"void","params":["CanvasUpdate"]}],"LayoutComplete":[{"rva":120187748,"argc":0,"ret":"void","params":[]}],"GraphicUpdateComplete":[{"rva":120187752,"argc":0,"ret":"void","params":[]}],"UpdateCachedData":[{"rva":120184936,"argc":0,"ret":"void","params":[]}],"OnEnable":[{"rva":120187756,"argc":0,"ret":"void","params":[]}],"OnDisable":[{"rva":120188196,"argc":0,"ret":"void","params":[]}],"IsActive":[{"rva":120188760,"argc":0,"ret":"bool","params":[]}],"EnsureLayoutHasRebuilt":[{"rva":120188888,"argc":0,"ret":"void","params":[]}],"StopMovement":[{"rva":120189008,"argc":0,"ret":"void","params":[]}],"OnScroll":[{"rva":120189100,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnInitializePotentialDrag":[{"rva":120189540,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnBeginDrag":[{"rva":120189648,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnEndDrag":[{"rva":120189948,"argc":1,"ret":"void","params":["PointerEventData"]}],"OnDrag":[{"rva":120189984,"argc":1,"ret":"void","params":["PointerEventData"]}],"SetContentAnchoredPosition":[{"rva":120190584,"argc":1,"ret":"void","params":["Vector2"]}],"LateUpdate":[{"rva":120190780,"argc":0,"ret":"void","params":[]}],"UpdatePrevData":[{"rva":120187520,"argc":0,"ret":"void","params":[]}],"UpdateScrollbars":[{"rva":120187044,"argc":1,"ret":"void","params":["Vector2"]}],"get_normalizedPosition":[{"rva":120192192,"argc":0,"ret":"Vector2","params":[]}],"set_normalizedPosition":[{"rva":120193024,"argc":1,"ret":"void","params":["Vector2"]}],"get_horizontalNormalizedPosition":[{"rva":120192320,"argc":0,"ret":"float","params":[]}],"set_horizontalNormalizedPosition":[{"rva":120193108,"argc":1,"ret":"void","params":["float"]}],"get_verticalNormalizedPosition":[{"rva":120192672,"argc":0,"ret":"float","params":[]}],"set_verticalNormalizedPosition":[{"rva":120193128,"argc":1,"ret":"void","params":["float"]}],"SetHorizontalNormalizedPosition":[{"rva":120193148,"argc":1,"ret":"void","params":["float"]}],"SetVerticalNormalizedPosition":[{"rva":120193168,"argc":1,"ret":"void","params":["float"]}],"SetNormalizedPosition":[{"rva":120193188,"argc":2,"ret":"void","params":["float","int"]}],"RubberDelta":[{"rva":120190528,"argc":2,"ret":"float","params":["float","float"]}],"OnRectTransformDimensionsChange":[{"rva":120193832,"argc":0,"ret":"void","params":[]}],"get_hScrollingNeeded":[{"rva":120193836,"argc":0,"ret":"bool","params":[]}],"get_vScrollingNeeded":[{"rva":120193940,"argc":0,"ret":"bool","params":[]}],"CalculateLayoutInputHorizontal":[{"rva":120194044,"argc":0,"ret":"void","params":[]}],"CalculateLayoutInputVertical":[{"rva":120194048,"argc":0,"ret":"void","params":[]}],"get_minWidth":[{"rva":120194052,"argc":0,"ret":"float","params":[]}],"get_preferredWidth":[{"rva":120194060,"argc":0,"ret":"float","params":[]}],"get_flexibleWidth":[{"rva":120194068,"argc":0,"ret":"float","params":[]}],"get_minHeight":[{"rva":120194076,"argc":0,"ret":"float","params":[]}],"get_preferredHeight":[{"rva":120194084,"argc":0,"ret":"float","params":[]}],"get_flexibleHeight":[{"rva":120194092,"argc":0,"ret":"float","params":[]}],"get_layoutPriority":[{"rva":120194100,"argc":0,"ret":"int","params":[]}],"SetLayoutHorizontal":[{"rva":120194108,"argc":0,"ret":"void","params":[]}],"SetLayoutVertical":[{"rva":120195704,"argc":0,"ret":"void","params":[]}],"UpdateScrollbarVisibility":[{"rva":120192252,"argc":0,"ret":"void","params":[]}],"UpdateOneScrollbarVisibility":[{"rva":120196564,"argc":4,"ret":"void","params":["bool","bool","ScrollRect.ScrollbarVisibility","Scrollbar"]}],"UpdateScrollbarLayout":[{"rva":120195932,"argc":0,"ret":"void","params":[]}],"UpdateBounds":[{"rva":120185824,"argc":0,"ret":"void","params":[]}],"AdjustBounds":[{"rva":120196840,"argc":4,"ret":"void","params":["Bounds","Vector2","Vector3","Vector3"]}],"GetBounds":[{"rva":120195484,"argc":0,"ret":"Bounds","params":[]}],"InternalGetBounds":[{"rva":120197020,"argc":2,"ret":"Bounds","params":["Vector3[]","Matrix4x4"]}],"CalculateOffset":[{"rva":120189480,"argc":1,"ret":"Vector2","params":["Vector2"]}],"InternalCalculateOffset":[{"rva":120197376,"argc":6,"ret":"Vector2","params":["Bounds","Bounds","bool","bool","ScrollRect.MovementType","Vector2"]}],"SetDirty":[{"rva":120183788,"argc":0,"ret":"void","params":[]}],"SetDirtyCaching":[{"rva":120182692,"argc":0,"ret":"void","params":[]}],"UnityEngine.UI.ICanvasElement.get_transform":[{"rva":120197772,"argc":0,"ret":"Transform","params":[]}]},"fields":{"m_Content":{"off":24,"type":"RectTransform"},"m_Horizontal":{"off":32,"type":"bool"},"m_Vertical":{"off":33,"type":"bool"},"m_MovementType":{"off":36,"type":"ScrollRect.MovementType"},"m_Elasticity":{"off":40,"type":"float"},"m_Inertia":{"off":44,"type":"bool"},"m_DecelerationRate":{"off":48,"type":"float"},"m_ScrollSensitivity":{"off":52,"type":"float"},"m_Viewport":{"off":56,"type":"RectTransform"},"m_HorizontalScrollbar":{"off":64,"type":"Scrollbar"},"m_VerticalScrollbar":{"off":72,"type":"Scrollbar"},"m_HorizontalScrollbarVisibility":{"off":80,"type":"ScrollRect.ScrollbarVisibility"},"m_VerticalScrollbarVisibility":{"off":84,"type":"ScrollRect.ScrollbarVisibility"},"m_HorizontalScrollbarSpacing":{"off":88,"type":"float"},"m_VerticalScrollbarSpacing":{"off":92,"type":"float"},"m_OnValueChanged":{"off":96,"type":"ScrollRect.ScrollRectEvent"},"m_PointerStartLocalCursor":{"off":104,"type":"Vector2"},"m_ContentStartPosition":{"off":112,"type":"Vector2"},"m_ViewRect":{"off":120,"type":"RectTransform"},"m_ContentBounds":{"off":128,"type":"Bounds"},"m_ViewBounds":{"off":152,"type":"Bounds"},"m_Velocity":{"off":176,"type":"Vector2"},"m_Dragging":{"off":184,"type":"bool"},"m_Scrolling":{"off":185,"type":"bool"},"m_PrevPosition":{"off":188,"type":"Vector2"},"m_PrevContentBounds":{"off":196,"type":"Bounds"},"m_PrevViewBounds":{"off":220,"type":"Bounds"},"m_HasRebuiltLayout":{"off":244,"type":"bool"},"m_HSliderExpand":{"off":245,"type":"bool"},"m_VSliderExpand":{"off":246,"type":"bool"},"m_HSliderHeight":{"off":248,"type":"float"},"m_VSliderWidth":{"off":252,"type":"float"},"m_Rect":{"off":256,"type":"RectTransform"},"m_HorizontalScrollbarRect":{"off":264,"type":"RectTransform"},"m_VerticalScrollbarRect":{"off":272,"type":"RectTransform"},"m_Tracker":{"off":280,"type":"DrivenRectTransformTracker"},"m_Corners":{"off":288,"type":"Vector3[]"}}},"UnityEngine.UI.CanvasUpdateRegistry":{"idx":32598,"methods":{".ctor":[{"rva":118790200,"argc":0,"ret":"void","params":[]}],"get_instance":[{"rva":118790900,"argc":0,"ret":"CanvasUpdateRegistry","params":[]}],"ObjectValidForUpdate":[{"rva":118791088,"argc":1,"ret":"bool","params":["ICanvasElement"]}],"CleanInvalidItems":[{"rva":118791300,"argc":0,"ret":"void","params":[]}],"PerformUpdate":[{"rva":118792032,"argc":0,"ret":"void","params":[]}],"ParentCount":[{"rva":118793896,"argc":1,"ret":"int","params":["Transform"]}],"SortLayoutList":[{"rva":118794092,"argc":2,"ret":"int","params":["ICanvasElement","ICanvasElement"]}],"RegisterCanvasElementForLayoutRebuild":[{"rva":118794436,"argc":1,"ret":"void","params":["ICanvasElement"]}],"TryRegisterCanvasElementForLayoutRebuild":[{"rva":118794712,"argc":1,"ret":"bool","params":["ICanvasElement"]}],"InternalRegisterCanvasElementForLayoutRebuild":[{"rva":118794544,"argc":1,"ret":"bool","params":["ICanvasElement"]}],"RegisterCanvasElementForGraphicRebuild":[{"rva":118794820,"argc":1,"ret":"void","params":["ICanvasElement"]}],"InternalRegisterCanvasElementForGraphicRebuild":[{"rva":118794928,"argc":1,"ret":"bool","params":["ICanvasElement"]}],"UnRegisterCanvasElementForRebuild":[{"rva":118795152,"argc":1,"ret":"void","params":["ICanvasElement"]}],"DisableCanvasElementForRebuild":[{"rva":118796020,"argc":1,"ret":"void","params":["ICanvasElement"]}],"InternalUnRegisterCanvasElementForLayoutRebuild":[{"rva":118795276,"argc":1,"ret":"void","params":["ICanvasElement"]}],"InternalUnRegisterCanvasElementForGraphicRebuild":[{"rva":118795648,"argc":1,"ret":"void","params":["ICanvasElement"]}],"InternalDisableCanvasElementForLayoutRebuild":[{"rva":118796144,"argc":1,"ret":"void","params":["ICanvasElement"]}],"InternalDisableCanvasElementForGraphicRebuild":[{"rva":118796516,"argc":1,"ret":"void","params":["ICanvasElement"]}],"IsRebuildingLayout":[{"rva":118796888,"argc":0,"ret":"bool","params":[]}],"IsRebuildingGraphics":[{"rva":118796984,"argc":0,"ret":"bool","params":[]}],".cctor":[{"rva":118797080,"argc":0,"ret":"void","params":[]}]},"fields":{"s_Instance":{"off":0,"type":"CanvasUpdateRegistry"},"m_PerformingLayoutUpdate":{"off":16,"type":"bool"},"m_PerformingGraphicUpdate":{"off":17,"type":"bool"},"m_CanvasUpdateProfilerStrings":{"off":24,"type":"string[]"},"m_LayoutRebuildQueue":{"off":32,"type":"IndexedSet<ICanvasElement>"},"m_GraphicRebuildQueue":{"off":40,"type":"IndexedSet<ICanvasElement>"},"s_SortLayoutFunction":{"off":8,"type":"Comparison<ICanvasElement>"}}},"System.String":{"idx":24265,"methods":{"EqualsHelper":[{"rva":121416824,"argc":2,"ret":"bool","params":["string","string"]}],"CompareOrdinalHelper":[{"rva":121416880,"argc":6,"ret":"int","params":["string","int","int","string","int","int"]},{"rva":121416940,"argc":2,"ret":"int","params":["string","string"]}],"Compare":[{"rva":121417368,"argc":3,"ret":"int","params":["string","string","bool"]},{"rva":121417372,"argc":3,"ret":"int","params":["string","string","StringComparison"]},{"rva":121418116,"argc":4,"ret":"int","params":["string","string","CultureInfo","CompareOptions"]},{"rva":121418284,"argc":4,"ret":"int","params":["string","string","bool","CultureInfo"]},{"rva":121418300,"argc":5,"ret":"int","params":["string","int","string","int","int"]},{"rva":121418308,"argc":6,"ret":"int","params":["string","int","string","int","int","bool"]},{"rva":121418640,"argc":6,"ret":"int","params":["string","int","string","int","int","StringComparison"]}],"CompareOrdinal":[{"rva":121419744,"argc":2,"ret":"int","params":["string","string"]},{"rva":121419812,"argc":2,"ret":"int","params":["ReadOnlySpan<char>","ReadOnlySpan<char>"]},{"rva":121419964,"argc":5,"ret":"int","params":["string","int","string","int","int"]}],"CompareTo":[{"rva":121420480,"argc":1,"ret":"int","params":["object"]},{"rva":121420688,"argc":1,"ret":"int","params":["string"]}],"EndsWith":[{"rva":121420696,"argc":1,"ret":"bool","params":["string"]},{"rva":121420704,"argc":2,"ret":"bool","params":["string","StringComparison"]},{"rva":121421432,"argc":1,"ret":"bool","params":["char"]}],"Equals":[{"rva":121421524,"argc":1,"ret":"bool","params":["object"]},{"rva":121421692,"argc":1,"ret":"bool","params":["string"]},{"rva":121421756,"argc":2,"ret":"bool","params":["string","StringComparison"]},{"rva":121422448,"argc":2,"ret":"bool","params":["string","string"]},{"rva":121422524,"argc":3,"ret":"bool","params":["string","string","StringComparison"]}],"op_Equality":[{"rva":121358880,"argc":2,"ret":"bool","params":["string","string"]}],"op_Inequality":[{"rva":121423216,"argc":2,"ret":"bool","params":["string","string"]}],"GetHashCode":[{"rva":121423240,"argc":0,"ret":"int","params":[]}],"GetLegacyNonRandomizedHashCode":[{"rva":121423244,"argc":0,"ret":"int","params":[]}],"StartsWith":[{"rva":121423328,"argc":1,"ret":"bool","params":["string"]},{"rva":121423428,"argc":2,"ret":"bool","params":["string","StringComparison"]}],"CheckStringComparison":[{"rva":121418088,"argc":1,"ret":"void","params":["StringComparison"]}],".ctor":[{"rva":121424180,"argc":1,"ret":"void","params":["char[]"]},{"rva":121424348,"argc":3,"ret":"void","params":["char[]","int","int"]},{"rva":121424804,"argc":3,"ret":"void","params":["char*","int","int"]},{"rva":121425216,"argc":3,"ret":"void","params":["sbyte*","int","int"]},{"rva":121425756,"argc":4,"ret":"void","params":["sbyte*","int","int","Encoding"]},{"rva":121426280,"argc":2,"ret":"void","params":["char","int"]},{"rva":121426568,"argc":1,"ret":"void","params":["ReadOnlySpan<char>"]}],"Ctor":[{"rva":121424184,"argc":1,"ret":"string","params":["char[]"]},{"rva":121424352,"argc":3,"ret":"string","params":["char[]","int","int"]},{"rva":121424808,"argc":3,"ret":"string","params":["char*","int","int"]},{"rva":121425220,"argc":3,"ret":"string","params":["sbyte*","int","int"]},{"rva":121425760,"argc":4,"ret":"string","params":["sbyte*","int","int","Encoding"]},{"rva":121426284,"argc":2,"ret":"string","params":["char","int"]},{"rva":121426572,"argc":1,"ret":"string","params":["ReadOnlySpan<char>"]}],"CreateStringForSByteConstructor":[{"rva":121425616,"argc":2,"ret":"string","params":["byte*","int"]}],"op_Implicit":[{"rva":121426752,"argc":1,"ret":"ReadOnlySpan<char>","params":["string"]}],"Clone":[{"rva":121426836,"argc":0,"ret":"object","params":[]}],"CopyTo":[{"rva":121426840,"argc":4,"ret":"void","params":["int","char[]","int","int"]}],"ToCharArray":[{"rva":121427260,"argc":0,"ret":"char[]","params":[]},{"rva":121427448,"argc":2,"ret":"char[]","params":["int","int"]}],"IsNullOrEmpty":[{"rva":121427820,"argc":1,"ret":"bool","params":["string"]}],"IsNullOrWhiteSpace":[{"rva":121427848,"argc":1,"ret":"bool","params":["string"]}],"GetRawStringData":[{"rva":121416872,"argc":0,"ret":"ref char","params":[]}],"CreateStringFromEncoding":[{"rva":121428016,"argc":3,"ret":"string","params":["byte*","int","Encoding"]}],"CreateFromChar":[{"rva":121428228,"argc":1,"ret":"string","params":["char"]}],"wstrcpy":[{"rva":121424336,"argc":3,"ret":"void","params":["char*","char*","int"]}],"ToString":[{"rva":121428276,"argc":0,"ret":"string","params":[]},{"rva":121428280,"argc":1,"ret":"string","params":["IFormatProvider"]}],"System.Collections.Generic.IEnumerable<System.Char>.GetEnumerator":[{"rva":121428284,"argc":0,"ret":"IEnumerator<char>","params":[]}],"System.Collections.IEnumerable.GetEnumerator":[{"rva":121428396,"argc":0,"ret":"IEnumerator","params":[]}],"wcslen":[{"rva":121428508,"argc":1,"ret":"int","params":["char*"]}],"GetTypeCode":[{"rva":121428780,"argc":0,"ret":"TypeCode","params":[]}],"System.IConvertible.ToBoolean":[{"rva":121428788,"argc":1,"ret":"bool","params":["IFormatProvider"]}],"System.IConvertible.ToChar":[{"rva":121428896,"argc":1,"ret":"char","params":["IFormatProvider"]}],"System.IConvertible.ToSByte":[{"rva":121429004,"argc":1,"ret":"sbyte","params":["IFormatProvider"]}],"System.IConvertible.ToByte":[{"rva":121429112,"argc":1,"ret":"byte","params":["IFormatProvider"]}],"System.IConvertible.ToInt16":[{"rva":121429220,"argc":1,"ret":"short","params":["IFormatProvider"]}],"System.IConvertible.ToUInt16":[{"rva":121429328,"argc":1,"ret":"ushort","params":["IFormatProvider"]}],"System.IConvertible.ToInt32":[{"rva":121429436,"argc":1,"ret":"int","params":["IFormatProvider"]}],"System.IConvertible.ToUInt32":[{"rva":121429544,"argc":1,"ret":"uint","params":["IFormatProvider"]}],"System.IConvertible.ToInt64":[{"rva":121429652,"argc":1,"ret":"long","params":["IFormatProvider"]}],"System.IConvertible.ToUInt64":[{"rva":121429760,"argc":1,"ret":"ulong","params":["IFormatProvider"]}],"System.IConvertible.ToSingle":[{"rva":121429868,"argc":1,"ret":"float","params":["IFormatProvider"]}],"System.IConvertible.ToDouble":[{"rva":121429976,"argc":1,"ret":"double","params":["IFormatProvider"]}],"System.IConvertible.ToDecimal":[{"rva":121430084,"argc":1,"ret":"Decimal","params":["IFormatProvider"]}],"System.IConvertible.ToDateTime":[{"rva":121430192,"argc":1,"ret":"DateTime","params":["IFormatProvider"]}],"System.IConvertible.ToType":[{"rva":121430300,"argc":2,"ret":"object","params":["Type","IFormatProvider"]}],"Normalize":[{"rva":121430424,"argc":1,"ret":"string","params":["NormalizationForm"]}],"FillStringChecked":[{"rva":121430532,"argc":3,"ret":"void","params":["string","int","string"]}],"Concat":[{"rva":121430672,"argc":2,"ret":"string","params":["object","object"]},{"rva":121430864,"argc":3,"ret":"string","params":["object","object","object"]},{"rva":121431312,"argc":1,"ret":"string","params":["object[]"]},{"rva":121370392,"argc":2,"ret":"string","params":["string","string"]},{"rva":121431116,"argc":3,"ret":"string","params":["string","string","string"]},{"rva":121431900,"argc":4,"ret":"string","params":["string","string","string","string"]},{"rva":121432180,"argc":1,"ret":"string","params":["string[]"]}],"Format":[{"rva":121358544,"argc":2,"ret":"string","params":["string","object"]},{"rva":121432956,"argc":3,"ret":"string","params":["string","object","object"]},{"rva":121433036,"argc":4,"ret":"string","params":["string","object","object","object"]},{"rva":121433116,"argc":2,"ret":"string","params":["string","object[]"]},{"rva":121433296,"argc":3,"ret":"string","params":["IFormatProvider","string","object"]},{"rva":121433384,"argc":4,"ret":"string","params":["IFormatProvider","string","object","object"]},{"rva":121353536,"argc":5,"ret":"string","params":["IFormatProvider","string","object","object","object"]},{"rva":121433476,"argc":3,"ret":"string","params":["IFormatProvider","string","object[]"]}],"FormatHelper":[{"rva":121432696,"argc":3,"ret":"string","params":["IFormatProvider","string","ParamsArray"]}],"Insert":[{"rva":121433664,"argc":2,"ret":"string","params":["int","string"]}],"Join":[{"rva":121434000,"argc":2,"ret":"string","params":["string","string[]"]},{"rva":121434244,"argc":2,"ret":"string","params":["string","object[]"]},{"rva":121434796,"argc":2,"ret":"string","params":["string","IEnumerable<string>"]},{"rva":121434104,"argc":4,"ret":"string","params":["string","string[]","int","int"]}],"JoinCore":[{"rva":121434360,"argc":3,"ret":"string","params":["char*","int","object[]"]},{"rva":121436060,"argc":5,"ret":"string","params":["char*","int","string[]","int","int"]}],"PadLeft":[{"rva":121437008,"argc":1,"ret":"string","params":["int"]},{"rva":121437016,"argc":2,"ret":"string","params":["int","char"]}],"PadRight":[{"rva":121437520,"argc":2,"ret":"string","params":["int","char"]}],"Remove":[{"rva":121438076,"argc":2,"ret":"string","params":["int","int"]},{"rva":121438520,"argc":1,"ret":"string","params":["int"]}],"Replace":[{"rva":121439144,"argc":3,"ret":"string","params":["string","string","StringComparison"]},{"rva":121441140,"argc":2,"ret":"string","params":["char","char"]},{"rva":121440304,"argc":2,"ret":"string","params":["string","string"]}],"ReplaceCore":[{"rva":121439648,"argc":4,"ret":"string","params":["string","string","CultureInfo","CompareOptions"]}],"ReplaceHelper":[{"rva":121441364,"argc":3,"ret":"string","params":["int","string","ReadOnlySpan<int>"]}],"Split":[{"rva":121442188,"argc":2,"ret":"string[]","params":["char","StringSplitOptions options ="]},{"rva":121443204,"argc":1,"ret":"string[]","params":["char[]"]},{"rva":121443324,"argc":2,"ret":"string[]","params":["char[]","int"]},{"rva":121443456,"argc":2,"ret":"string[]","params":["char[]","StringSplitOptions"]},{"rva":121443588,"argc":3,"ret":"string[]","params":["char[]","int","StringSplitOptions"]},{"rva":121446140,"argc":2,"ret":"string[]","params":["string","StringSplitOptions options ="]},{"rva":121447560,"argc":2,"ret":"string[]","params":["string[]","StringSplitOptions"]}],"SplitInternal":[{"rva":121442296,"argc":3,"ret":"string[]","params":["ReadOnlySpan<char>","int","StringSplitOptions"]},{"rva":121446276,"argc":4,"ret":"string[]","params":["string","string[]","int","StringSplitOptions"]},{"rva":121447580,"argc":3,"ret":"string[]","params":["string","int","StringSplitOptions"]}],"SplitKeepEmptyEntries":[{"rva":121444780,"argc":4,"ret":"string[]","params":["ReadOnlySpan<int>","ReadOnlySpan<int>","int","int"]}],"SplitOmitEmptyEntries":[{"rva":121445344,"argc":4,"ret":"string[]","params":["ReadOnlySpan<int>","ReadOnlySpan<int>","int","int"]}],"MakeSeparatorList":[{"rva":121443724,"argc":2,"ret":"void","params":["ReadOnlySpan<char>","ValueListBuilder<int>"]},{"rva":121449084,"argc":2,"ret":"void","params":["string","ValueListBuilder<int>"]},{"rva":121448188,"argc":3,"ret":"void","params":["string[]","ValueListBuilder<int>","ValueListBuilder<int>"]}],"Substring":[{"rva":121449816,"argc":1,"ret":"string","params":["int"]},{"rva":121438716,"argc":2,"ret":"string","params":["int","int"]}],"InternalSubString":[{"rva":121450004,"argc":2,"ret":"string","params":["int","int"]}],"ToLower":[{"rva":121450096,"argc":0,"ret":"string","params":[]},{"rva":121450232,"argc":1,"ret":"string","params":["CultureInfo"]}],"ToLowerInvariant":[{"rva":121450380,"argc":0,"ret":"string","params":[]}],"ToUpper":[{"rva":121450516,"argc":0,"ret":"string","params":[]},{"rva":121450652,"argc":1,"ret":"string","params":["CultureInfo"]}],"ToUpperInvariant":[{"rva":121450800,"argc":0,"ret":"string","params":[]}],"Trim":[{"rva":121450936,"argc":0,"ret":"string","params":[]},{"rva":121451268,"argc":1,"ret":"string","params":["char"]},{"rva":121451672,"argc":1,"ret":"string","params":["char[]"]}],"TrimStart":[{"rva":121451720,"argc":0,"ret":"string","params":[]},{"rva":121451728,"argc":1,"ret":"string","params":["char[]"]}],"TrimEnd":[{"rva":121451776,"argc":0,"ret":"string","params":[]},{"rva":121451784,"argc":1,"ret":"string","params":["char"]},{"rva":121451828,"argc":1,"ret":"string","params":["char[]"]}],"TrimWhiteSpaceHelper":[{"rva":121450944,"argc":1,"ret":"string","params":["string.TrimType"]}],"TrimHelper":[{"rva":121451312,"argc":3,"ret":"string","params":["char*","int","string.TrimType"]}],"CreateTrimmedString":[{"rva":121451876,"argc":2,"ret":"string","params":["int","int"]}],"Contains":[{"rva":121452024,"argc":1,"ret":"bool","params":["string"]},{"rva":121452080,"argc":2,"ret":"bool","params":["string","StringComparison"]},{"rva":121452120,"argc":1,"ret":"bool","params":["char"]}],"IndexOf":[{"rva":121452160,"argc":1,"ret":"int","params":["char"]},{"rva":121452176,"argc":2,"ret":"int","params":["char","int"]},{"rva":121452416,"argc":2,"ret":"int","params":["char","StringComparison"]},{"rva":121452188,"argc":3,"ret":"int","params":["char","int","int"]},{"rva":121454192,"argc":1,"ret":"int","params":["string"]},{"rva":121454208,"argc":2,"ret":"int","params":["string","int"]},{"rva":121452064,"argc":2,"ret":"int","params":["string","StringComparison"]},{"rva":121454224,"argc":3,"ret":"int","params":["string","int","StringComparison"]},{"rva":121454240,"argc":4,"ret":"int","params":["string","int","int","StringComparison"]}],"IndexOfAny":[{"rva":121453020,"argc":1,"ret":"int","params":["char[]"]},{"rva":121453488,"argc":2,"ret":"int","params":["char[]","int"]},{"rva":121453032,"argc":3,"ret":"int","params":["char[]","int","int"]},{"rva":121453500,"argc":4,"ret":"int","params":["char","char","int","int"]},{"rva":121453640,"argc":5,"ret":"int","params":["char","char","char","int","int"]}],"IndexOfCharArray":[{"rva":121453716,"argc":3,"ret":"int","params":["char[]","int","int"]}],"InitializeProbabilisticMap":[{"rva":121449828,"argc":2,"ret":"void","params":["uint*","ReadOnlySpan<char>"]}],"ArrayContains":[{"rva":121454076,"argc":2,"ret":"bool","params":["char","char[]"]}],"IsCharBitSet":[{"rva":121449980,"argc":2,"ret":"bool","params":["uint*","byte"]}],"SetCharBit":[{"rva":121454160,"argc":2,"ret":"void","params":["uint*","byte"]}],"LastIndexOf":[{"rva":121455124,"argc":1,"ret":"int","params":["char"]},{"rva":121455140,"argc":2,"ret":"int","params":["char","int"]},{"rva":121455148,"argc":3,"ret":"int","params":["char","int","int"]},{"rva":121456088,"argc":1,"ret":"int","params":["string"]},{"rva":121457072,"argc":2,"ret":"int","params":["string","StringComparison"]},{"rva":121456104,"argc":4,"ret":"int","params":["string","int","int","StringComparison"]}],"LastIndexOfAny":[{"rva":121455388,"argc":1,"ret":"int","params":["char[]"]},{"rva":121455720,"argc":2,"ret":"int","params":["char[]","int"]},{"rva":121455400,"argc":3,"ret":"int","params":["char[]","int","int"]}],"LastIndexOfCharArray":[{"rva":121455728,"argc":3,"ret":"int","params":["char[]","int","int"]}],"get_Length":[{"rva":121457088,"argc":0,"ret":"int","params":[]}],"IndexOfUnchecked":[{"rva":121457096,"argc":3,"ret":"int","params":["string","int","int"]}],"IndexOfUncheckedIgnoreCase":[{"rva":121457368,"argc":3,"ret":"int","params":["string","int","int"]}],"LastIndexOfUnchecked":[{"rva":121457840,"argc":3,"ret":"int","params":["string","int","int"]}],"LastIndexOfUncheckedIgnoreCase":[{"rva":121458120,"argc":3,"ret":"int","params":["string","int","int"]}],"StartsWithOrdinalUnchecked":[{"rva":121458604,"argc":1,"ret":"bool","params":["string"]}],"FastAllocateString":[{"rva":121424332,"argc":1,"ret":"string","params":["int"]}],"InternalIntern":[{"rva":121458688,"argc":1,"ret":"string","params":["string"]}],"memset":[{"rva":121458692,"argc":3,"ret":"void","params":["byte*","int","int"]}],"memcpy":[{"rva":121458884,"argc":3,"ret":"void","params":["byte*","byte*","int"]}],"bzero":[{"rva":121458896,"argc":2,"ret":"void","params":["byte*","int"]}],"bzero_aligned_1":[{"rva":121458908,"argc":2,"ret":"void","params":["byte*","int"]}],"bzero_aligned_2":[{"rva":121458916,"argc":2,"ret":"void","params":["byte*","int"]}],"bzero_aligned_4":[{"rva":121458924,"argc":2,"ret":"void","params":["byte*","int"]}],"bzero_aligned_8":[{"rva":121458932,"argc":2,"ret":"void","params":["byte*","int"]}],"memcpy_aligned_1":[{"rva":121458940,"argc":3,"ret":"void","params":["byte*","byte*","int"]}],"memcpy_aligned_2":[{"rva":121458952,"argc":3,"ret":"void","params":["byte*","byte*","int"]}],"memcpy_aligned_4":[{"rva":121458964,"argc":3,"ret":"void","params":["byte*","byte*","int"]}],"memcpy_aligned_8":[{"rva":121458976,"argc":3,"ret":"void","params":["byte*","byte*","int"]}],"CreateString":[{"rva":121426264,"argc":3,"ret":"string","params":["sbyte*","int","int"]},{"rva":121458988,"argc":3,"ret":"string","params":["char*","int","int"]},{"rva":121459004,"argc":3,"ret":"string","params":["char[]","int","int"]},{"rva":121416816,"argc":1,"ret":"string","params":["char[]"]},{"rva":121459020,"argc":2,"ret":"string","params":["char","int"]},{"rva":121459032,"argc":4,"ret":"string","params":["sbyte*","int","int","Encoding"]},{"rva":121459052,"argc":1,"ret":"string","params":["ReadOnlySpan<char>"]}],"get_Chars":[{"rva":121403564,"argc":1,"ret":"char","params":["int"]}],"Intern":[{"rva":121459064,"argc":1,"ret":"string","params":["string"]}]},"fields":{"_stringLength":{"off":16,"type":"int"},"_firstChar":{"off":20,"type":"char"},"Empty":{"off":0,"type":"string"}}},"System.Char":{"idx":24316,"methods":{"IsLatin1":[{"rva":122466852,"argc":1,"ret":"bool","params":["char"]}],"IsAscii":[{"rva":122466864,"argc":1,"ret":"bool","params":["char"]}],"GetLatin1UnicodeCategory":[{"rva":122466876,"argc":1,"ret":"UnicodeCategory","params":["char"]}],"GetHashCode":[{"rva":122467012,"argc":0,"ret":"int","params":[]}],"Equals":[{"rva":122467036,"argc":1,"ret":"bool","params":["object"]},{"rva":122467200,"argc":1,"ret":"bool","params":["char"]}],"CompareTo":[{"rva":122467232,"argc":1,"ret":"int","params":["object"]},{"rva":122467464,"argc":1,"ret":"int","params":["char"]}],"ToString":[{"rva":122395552,"argc":0,"ret":"string","params":[]},{"rva":122467504,"argc":1,"ret":"string","params":["IFormatProvider"]},{"rva":122467488,"argc":1,"ret":"string","params":["char"]}],"Parse":[{"rva":122467616,"argc":1,"ret":"char","params":["string"]}],"TryParse":[{"rva":122467792,"argc":2,"ret":"bool","params":["string","char"]}],"IsDigit":[{"rva":122437220,"argc":1,"ret":"bool","params":["char"]}],"CheckLetter":[{"rva":122467868,"argc":1,"ret":"bool","params":["UnicodeCategory"]}],"IsLetter":[{"rva":122467880,"argc":1,"ret":"bool","params":["char"]}],"IsWhiteSpaceLatin1":[{"rva":122468096,"argc":1,"ret":"bool","params":["char"]}],"IsWhiteSpace":[{"rva":122457100,"argc":1,"ret":"bool","params":["char"]},{"rva":122473552,"argc":2,"ret":"bool","params":["string","int"]}],"IsUpper":[{"rva":122468136,"argc":1,"ret":"bool","params":["char"]}],"IsLower":[{"rva":122468324,"argc":1,"ret":"bool","params":["char"]}],"CheckPunctuation":[{"rva":122468512,"argc":1,"ret":"bool","params":["UnicodeCategory"]}],"IsPunctuation":[{"rva":122468528,"argc":1,"ret":"bool","params":["char"]}],"CheckLetterOrDigit":[{"rva":122468704,"argc":1,"ret":"bool","params":["UnicodeCategory"]}],"IsLetterOrDigit":[{"rva":122468728,"argc":1,"ret":"bool","params":["char"]},{"rva":122472084,"argc":2,"ret":"bool","params":["string","int"]}],"ToUpper":[{"rva":122468920,"argc":2,"ret":"char","params":["char","CultureInfo"]},{"rva":122469064,"argc":1,"ret":"char","params":["char"]}],"ToUpperInvariant":[{"rva":122469200,"argc":1,"ret":"char","params":["char"]}],"ToLower":[{"rva":122469336,"argc":2,"ret":"char","params":["char","CultureInfo"]},{"rva":122469480,"argc":1,"ret":"char","params":["char"]}],"ToLowerInvariant":[{"rva":122469616,"argc":1,"ret":"char","params":["char"]}],"GetTypeCode":[{"rva":122469752,"argc":0,"ret":"TypeCode","params":[]}],"System.IConvertible.ToBoolean":[{"rva":122469768,"argc":1,"ret":"bool","params":["IFormatProvider"]}],"System.IConvertible.ToChar":[{"rva":122469924,"argc":1,"ret":"char","params":["IFormatProvider"]}],"System.IConvertible.ToSByte":[{"rva":122469940,"argc":1,"ret":"sbyte","params":["IFormatProvider"]}],"System.IConvertible.ToByte":[{"rva":122470148,"argc":1,"ret":"byte","params":["IFormatProvider"]}],"System.IConvertible.ToInt16":[{"rva":122470356,"argc":1,"ret":"short","params":["IFormatProvider"]}],"System.IConvertible.ToUInt16":[{"rva":122470560,"argc":1,"ret":"ushort","params":["IFormatProvider"]}],"System.IConvertible.ToInt32":[{"rva":122470672,"argc":1,"ret":"int","params":["IFormatProvider"]}],"System.IConvertible.ToUInt32":[{"rva":122470784,"argc":1,"ret":"uint","params":["IFormatProvider"]}],"System.IConvertible.ToInt64":[{"rva":122470896,"argc":1,"ret":"long","params":["IFormatProvider"]}],"System.IConvertible.ToUInt64":[{"rva":122471012,"argc":1,"ret":"ulong","params":["IFormatProvider"]}],"System.IConvertible.ToSingle":[{"rva":122471128,"argc":1,"ret":"float","params":["IFormatProvider"]}],"System.IConvertible.ToDouble":[{"rva":122471284,"argc":1,"ret":"double","params":["IFormatProvider"]}],"System.IConvertible.ToDecimal":[{"rva":122471440,"argc":1,"ret":"Decimal","params":["IFormatProvider"]}],"System.IConvertible.ToDateTime":[{"rva":122471596,"argc":1,"ret":"DateTime","params":["IFormatProvider"]}],"System.IConvertible.ToType":[{"rva":122471752,"argc":2,"ret":"object","params":["Type","IFormatProvider"]}],"IsControl":[{"rva":122471936,"argc":1,"ret":"bool","params":["char"]}],"CheckNumber":[{"rva":122472444,"argc":1,"ret":"bool","params":["UnicodeCategory"]}],"IsNumber":[{"rva":122472460,"argc":1,"ret":"bool","params":["char"]},{"rva":122472672,"argc":2,"ret":"bool","params":["string","int"]}],"CheckSeparator":[{"rva":122473052,"argc":1,"ret":"bool","params":["UnicodeCategory"]}],"IsSeparatorLatin1":[{"rva":122473068,"argc":1,"ret":"bool","params":["char"]}],"IsSeparator":[{"rva":122473084,"argc":1,"ret":"bool","params":["char"]}],"IsSurrogate":[{"rva":122473260,"argc":1,"ret":"bool","params":["char"]},{"rva":122473280,"argc":2,"ret":"bool","params":["string","int"]}],"GetUnicodeCategory":[{"rva":122473908,"argc":1,"ret":"UnicodeCategory","params":["char"]},{"rva":122474052,"argc":2,"ret":"UnicodeCategory","params":["string","int"]}],"IsHighSurrogate":[{"rva":122474376,"argc":1,"ret":"bool","params":["char"]},{"rva":122474396,"argc":2,"ret":"bool","params":["string","int"]}],"IsLowSurrogate":[{"rva":122474672,"argc":1,"ret":"bool","params":["char"]}],"IsSurrogatePair":[{"rva":122474692,"argc":2,"ret":"bool","params":["char","char"]}],"ConvertFromUtf32":[{"rva":122474724,"argc":1,"ret":"string","params":["int"]}],"ConvertToUtf32":[{"rva":122475020,"argc":2,"ret":"int","params":["char","char"]}],".cctor":[{"rva":122475324,"argc":0,"ret":"void","params":[]}]},"fields":{"m_value":{"off":0,"type":"char"},"s_categoryForLatin1":{"off":0,"type":"byte[]"}}},"System.Object":{"idx":24572,"methods":{"Equals":[{"rva":123288440,"argc":1,"ret":"bool","params":["object"]},{"rva":123288452,"argc":2,"ret":"bool","params":["object","object"]}],".ctor":[{"rva":123226552,"argc":0,"ret":"void","params":[]}],"Finalize":[{"rva":123288496,"argc":0,"ret":"void","params":[]}],"GetHashCode":[{"rva":123288500,"argc":0,"ret":"int","params":[]}],"GetType":[{"rva":123228604,"argc":0,"ret":"Type","params":[]}],"MemberwiseClone":[{"rva":123263124,"argc":0,"ret":"object","params":[]}],"ToString":[{"rva":123288508,"argc":0,"ret":"string","params":[]}],"ReferenceEquals":[{"rva":123288544,"argc":2,"ret":"bool","params":["object","object"]}],"InternalGetHashCode":[{"rva":123288504,"argc":1,"ret":"int","params":["object"]}]},"fields":{}},"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"methods":{"Setup":[{"rva":16445404,"argc":1,"ret":"void","params":["ICharacter"]}],"Cleanup":[{"rva":16457216,"argc":0,"ret":"void","params":[]}],"CleanupPermanentBuff":[{"rva":16460604,"argc":0,"ret":"void","params":[]}],"CleanupForceGauge":[{"rva":16461544,"argc":0,"ret":"void","params":[]}],"UpdateIconsActive":[{"rva":16462852,"argc":0,"ret":"void","params":[]}],"CleanupResistIcons":[{"rva":16458928,"argc":0,"ret":"void","params":[]}],"ApplyBuffDebuffIcon":[{"rva":16453016,"argc":6,"ret":"void","params":["SkillBuffDeBuffType","int","float","bool","bool","bool"]}],"ApplyStatusConditionIcon":[{"rva":16453928,"argc":2,"ret":"void","params":["SkillStatusConditionType","float"]}],"ApplyStatusChangeIcon":[{"rva":16454472,"argc":2,"ret":"void","params":["SkillStatusChangeType","float"]}],"ApplyInvincibleIcon":[{"rva":16455052,"argc":2,"ret":"void","params":["bool","float"]}],"ApplyResistUpDamageIcon":[{"rva":16465100,"argc":1,"ret":"void","params":["SkillResistDamageType"]}],"ApplyResistDownDamageIcon":[{"rva":16465532,"argc":1,"ret":"void","params":["SkillResistDamageType"]}],"ApplyResistUpDebuffIcon":[{"rva":16465964,"argc":1,"ret":"void","params":["SkillBuffDeBuffType"]}],"ApplyResistDownDebuffIcon":[{"rva":16466400,"argc":1,"ret":"void","params":["SkillBuffDeBuffType"]}],"ApplyResistElementIcon":[{"rva":16466836,"argc":1,"ret":"void","params":["ElementType"]}],"ApplyWeakElementIcon":[{"rva":16467272,"argc":1,"ret":"void","params":["ElementType"]}],"ApplyResistUpStatusConditionIcon":[{"rva":16467708,"argc":1,"ret":"void","params":["SkillStatusConditionType"]}],"ApplyResistDownStatusConditionIcon":[{"rva":16468144,"argc":1,"ret":"void","params":["SkillStatusConditionType"]}],"ApplyPermanentBuffDebuffParameterIcon":[{"rva":16468580,"argc":2,"ret":"void","params":["ParameterType","bool"]}],"ApplyPermanentBuffDebuffElementDamageIcon":[{"rva":16469152,"argc":2,"ret":"void","params":["ElementType","bool"]}],"ApplyForceGaugeParameterIcon":[{"rva":16469724,"argc":2,"ret":"void","params":["ParameterType","BoolType"]}],"ApplyForceGaugeElementAttackIcon":[{"rva":16470300,"argc":2,"ret":"void","params":["ElementType","BoolType"]}],"ApplyForceGaugeElementDefenseIcon":[{"rva":16470876,"argc":2,"ret":"void","params":["ElementType","BoolType"]}],"SetupActiveIconInfo":[{"rva":16463596,"argc":9,"ret":"void","params":["StatusEffectIcon","int","float","Sprite","bool","int","bool","bool","bool"]}],"CleanupActiveIconInfo":[{"rva":16458084,"argc":2,"ret":"void","params":["StatusEffectIcon","bool cancel ="]}],"DisableIcon":[{"rva":16471468,"argc":2,"ret":"void","params":["StatusEffectIcon","CharacterStatusEffectIconPresenter.ActiveIconInfo"]}],"OnDestroy":[{"rva":16471748,"argc":0,"ret":"void","params":[]}],".ctor":[{"rva":16471848,"argc":0,"ret":"void","params":[]}]},"fields":{"_statusEffectIconTemplate":{"off":24,"type":"StatusEffectIcon"},"_instantiateTransform":{"off":32,"type":"Transform"},"_alternateTime":{"off":40,"type":"float"},"_horizontalLayoutGroup":{"off":48,"type":"CommandHorizontalLayoutGroup"},"_characterInformationPresenter":{"off":56,"type":"CharacterInformationPresenter"},"_buffDebuffIcons":{"off":64,"type":"Dictionary<int, StatusEffectIcon>"},"_statusConditionIcons":{"off":72,"type":"Dictionary<int, StatusEffectIcon>"},"_statusChangeIcons":{"off":80,"type":"Dictionary<int, StatusEffectIcon>"},"_invincibleIcon":{"off":88,"type":"StatusEffectIcon"},"_resistResistUpDamageInfoIcons":{"off":96,"type":"Dictionary<int, StatusEffectIcon>"},"_resistResistDownDamageInfoIcons":{"off":104,"type":"Dictionary<int, StatusEffectIcon>"},"_resistDebuffUpTypeIcons":{"off":112,"type":"Dictionary<int, StatusEffectIcon>"},"_resistDebuffDownTypeIcons":{"off":120,"type":"Dictionary<int, StatusEffectIcon>"},"_resistElementTypeIcons":{"off":128,"type":"Dictionary<int, StatusEffectIcon>"},"_weakElementTypeIcons":{"off":136,"type":"Dictionary<int, StatusEffectIcon>"},"_resistUpSkillStatusConditionTypeIcons":{"off":144,"type":"Dictionary<int, StatusEffectIcon>"},"_resistDownSkillStatusConditionTypeIcons":{"off":152,"type":"Dictionary<int, StatusEffectIcon>"},"_permanentBuffParameterUpTypeIcons":{"off":160,"type":"Dictionary<int, StatusEffectIcon>"},"_permanentBuffParameterDownTypeIcons":{"off":168,"type":"Dictionary<int, StatusEffectIcon>"},"_permanentBuffElementDamageUpTypeIcons":{"off":176,"type":"Dictionary<int, StatusEffectIcon>"},"_permanentBuffElementDamageDownTypeIcons":{"off":184,"type":"Dictionary<int, StatusEffectIcon>"},"_forceGaugeParameterUpIcons":{"off":192,"type":"Dictionary<int, StatusEffectIcon>"},"_forceGaugeParameterDownIcons":{"off":200,"type":"Dictionary<int, StatusEffectIcon>"},"_forceGaugeElementAttackUpIcons":{"off":208,"type":"Dictionary<int, StatusEffectIcon>"},"_forceGaugeElementAttackDownIcons":{"off":216,"type":"Dictionary<int, StatusEffectIcon>"},"_forceGaugeElementDefenseUpIcons":{"off":224,"type":"Dictionary<int, StatusEffectIcon>"},"_forceGaugeElementDefenseDownIcons":{"off":232,"type":"Dictionary<int, StatusEffectIcon>"},"_displayIndex":{"off":240,"type":"int"},"_timeLayer":{"off":248,"type":"TimeLayer"},"_setupDisposables":{"off":256,"type":"LiteDisposable"},"_activeIconInfos":{"off":264,"type":"List<CharacterStatusEffectIconPresenter.ActiveIconInfo>"},"_activeIconUpdateSubject":{"off":272,"type":"Subject<int>"},"_inActiveConditionInfos":{"off":280,"type":"List<StatusConditionModel.ActiveInfo>"},"_inActiveChangeInfos":{"off":288,"type":"List<StatusChangeModel.ActiveInfo>"},"initialized":{"off":296,"type":"bool"}}}};
+/* ffec-reflect.js  — the "mini-bridge": Android/PC frida-il2cpp-bridge ERGONOMICS for iOS,
+ * built ENTIRELY from managed-reflection primitives that are already device-proven in
+ * ffec-coophost-logic.js (Type.GetType / Type.GetMethod / MakeGenericMethod / Activator /
+ * Array.CreateInstance). iOS strips every il2cpp_* C-API export, so we never touch them:
+ * the il2cpp RUNTIME does the generic inflation / RGCTX / boxing for us, exactly like C# reflection.
+ *
+ * WHY THIS EXISTS: the static name-map adapter (ffec-adapter.js) handles NON-generic calls great,
+ * but could not synthesize a generic MethodInfo on demand — so generic loads (Draw-Intro's
+ * LoadAssetWithHandleAsync<CharacterAssetData>) had to be HARVESTED from the running game, which is
+ * why Draw-Intro needed the party-menu warm-up. With R.generic(...) we BUILD that MethodInfo at
+ * startup. No warm-up, no catch-racing. One tool, every future mod gets the Android/PC feel.
+ *
+ * Exposes globalThis.ffecR. Pure capability layer — attaches no hooks, spawns nothing, reads no
+ * metadata region (all calls go through managed BCL on the heap -> no suspend/deadlock interaction).
+ *
+ * RVAs: the ones also in ffec-coophost-logic.js are DEVICE-PROVEN. The two marked [VALIDATE] are from
+ * il2cppdumper/out/script.json (correct statically, exercise once on-device before relying on them).
+ */
+(function ffecReflect() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(ffecReflect, 1500); return; }
+  var base = Process.getModuleByName('UnityFramework').base, P = 'pointer';
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+
+  // ---- device-proven runtime calls (RVAs identical to ffec-coophost-logic.js) ----
+  var charToStr  = nf(0x74B9BA0, P, [P, P]);              // System.Char.ToString(this=char*)
+  var concat     = nf(0x73BF718, P, [P, P, P]);           // String.Concat(string,string)
+  var typeGetTy  = nf(0x755BBBC, P, [P, P]);              // static Type.GetType(string)
+  var objGetTy   = nf(0x75851BC, P, [P, P]);              // Object.GetType()
+  var typeGetMth = nf(0x755AB34, P, [P, P, 'int', P]);    // Type.GetMethod(string, BindingFlags)
+  var makeGen    = nf(0x74767B8, P, [P, P, P]);           // RuntimeMethodInfo.MakeGenericMethod(Type[])
+  var arrNew     = nf(0x756750C, P, [P, 'int', P]);       // static Array.CreateInstance(Type,int)
+  var activNew   = nf(0x756B1A8, P, [P, P]);              // static Activator.CreateInstance(Type)
+  // ---- [VALIDATE] reflective invoke (script.json) — only needed for the forgiving R.invoke path ----
+  var RVA_METHODBASE_INVOKE = 0x7462FF4;                  // object MethodBase.Invoke(object, object[])
+
+  var BF = { Instance: 4, Static: 8, Public: 16, NonPublic: 32,
+             InstPub: 4 | 16, InstAll: 4 | 16 | 32, StatPub: 8 | 16, StatAll: 8 | 16 | 32 };
+
+  // managed string (no stripped il2cpp_string_new): same trick as the adapter / coophost
+  var _strc = {};
+  function sstr(j) {
+    if (_strc[j]) return _strc[j];
+    var o = null;
+    for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = charToStr(c, NULL); o = o ? concat(o, one, NULL) : one; }
+    return (_strc[j] = o);
+  }
+
+  // Il2CppArray: length @0x18, element[0] @0x20
+  function arrSet(a, i, p) { a.add(0x20 + i * 8).writePointer(p); }
+  function arrLen(a) { return a.add(0x18).readU32(); }
+  function arrAt(a, i) { return a.add(0x20 + i * 8).readPointer(); }
+
+  // ---- System.Type resolution ----
+  // name forms: "System.Type"; "Ns.T, Assembly-CSharp"; "MessagePack.Nil, MessagePack".
+  // Game types live in Assembly-CSharp -> pass the AQN or let defaultAsm fill it in.
+  var _tyc = {}, DEFAULT_ASM = 'Assembly-CSharp';
+  function type(name) {
+    if (_tyc[name]) return _tyc[name];
+    var q = name.indexOf(',') >= 0 ? name : (name + ', ' + DEFAULT_ASM);
+    var t = typeGetTy(sstr(q), NULL);
+    if (t.isNull() && name.indexOf(',') < 0) t = typeGetTy(sstr(name), NULL);   // retry bare (corlib types)
+    if (t.isNull()) throw new Error('ffecR.type: Type.GetType("' + q + '") = null');
+    return (_tyc[name] = t);
+  }
+  function typeOf(obj) { if (!obj || obj.isNull()) throw new Error('ffecR.typeOf: null'); return objGetTy(obj, NULL); }
+  // Il2CppClass* -> System.Type (NO name/assembly guessing): Type.GetTypeFromHandle(&klass->byval_arg).
+  // byval_arg is the embedded Il2CppType at klass+0x20 (verified against il2cpp.h; name@0x10 matches the adapter).
+  // RuntimeTypeHandle is {IntPtr value}=Il2CppType*, passed by value = one pointer. This is the robust way to get a
+  // Type for a game type we already resolved by typeDefIndex (s_TypeInfoTable), e.g. CharacterAssetData (9959).
+  var typeFromHandle = nf(0x754e280, P, [P, P]);     // static Type.GetTypeFromHandle(RuntimeTypeHandle)
+  var BYVAL_ARG = 0x20;
+  function typeFromClass(klass) {
+    if (!klass || klass.isNull()) throw new Error('ffecR.typeFromClass: null klass');
+    var t = typeFromHandle(klass.add(BYVAL_ARG), NULL);
+    if (t.isNull()) throw new Error('ffecR.typeFromClass: GetTypeFromHandle = null');
+    return t;
+  }
+  function typeArray(names) {                                   // [name|Type*] -> System.Type[]
+    var arr = arrNew(type('System.Type'), names.length, NULL);
+    for (var i = 0; i < names.length; i++) { var t = (typeof names[i] === 'string') ? type(names[i]) : names[i]; arrSet(arr, i, t); }
+    return arr;
+  }
+
+  // ---- MethodInfo from a System.Type ----
+  // ownerType may be a Type* or a type-name. Returns a RuntimeMethodInfo* (managed), generic DEFINITION
+  // if the method is generic. flags default = Instance|Public|NonPublic (covers most game methods).
+  function methodInfo(ownerType, name, flags) {
+    var t = (typeof ownerType === 'string') ? type(ownerType) : ownerType;
+    var rmi = typeGetMth(t, sstr(name), (flags === undefined ? BF.InstAll : flags), NULL);
+    if (rmi.isNull()) throw new Error('ffecR.method: GetMethod("' + name + '") = null (flags ' + (flags || BF.InstAll) + ')');
+    return rmi;
+  }
+
+  // Il2CppMethodInfo* (the real one, carries RGCTX) + native code pointer from a RuntimeMethodInfo*.
+  // RuntimeMethodInfo.mhandle @0x10 = Il2CppMethodInfo*; MethodInfo.methodPointer @0x0 = code.
+  function resolveMI(rmi) {
+    var mi = rmi.add(0x10).readPointer();
+    var fp = mi.isNull() ? NULL : mi.readPointer();
+    if (mi.isNull() || fp.isNull()) throw new Error('ffecR: RuntimeMethodInfo has no code (mi ' + mi + ', fp ' + fp + ')');
+    return { mi: mi, fp: fp };
+  }
+
+  // ---- the headline: a callable, inflated generic method, built at will (no game harvest) ----
+  // generic(owner, name, [typeArgs], flags?, sig?) ->
+  //   { mi, fp, call(self, ...args) }   // direct native call, correct MethodInfo* appended
+  // sig (optional) = { ret, args:[fridaTypes] } for the direct call; omit for the common
+  //   (pointer self, pointer... args, pointer MethodInfo) all-pointer shape.
+  function generic(owner, name, typeArgs, flags, sig) {
+    var def = methodInfo(owner, name, flags);
+    var inflated = makeGen(def, typeArray(typeArgs), NULL);
+    if (inflated.isNull()) throw new Error('ffecR.generic: MakeGenericMethod("' + name + '"<' + typeArgs + '>) = null');
+    return wrapCallable(inflated, sig);
+  }
+  // inflate an already-fetched generic-definition RuntimeMethodInfo*
+  function inflate(defRmi, typeArgs, sig) {
+    var inflated = makeGen(defRmi, typeArray(typeArgs), NULL);
+    if (inflated.isNull()) throw new Error('ffecR.inflate: MakeGenericMethod = null');
+    return wrapCallable(inflated, sig);
+  }
+  // wrap any RuntimeMethodInfo* (generic or not) into a direct-callable
+  function wrapCallable(rmi, sig) {
+    var r = resolveMI(rmi);
+    var ret = (sig && sig.ret) || P;
+    var argc = sig && sig.args ? sig.args.length : null;   // null => infer per-call
+    var fnCache = {};
+    function fnFor(n) {
+      var key = sig ? 'S' : ('N' + n);
+      if (fnCache[key]) return fnCache[key];
+      var at = sig && sig.args ? sig.args.slice() : []; // explicit types
+      if (!sig) { at = []; for (var i = 0; i < n; i++) at.push(P); }  // all-pointer default
+      at.unshift(P);           // instance / this
+      at.push(P);              // trailing Il2CppMethodInfo*
+      return (fnCache[key] = new NativeFunction(r.fp, ret, at));
+    }
+    return {
+      rmi: rmi, mi: r.mi, fp: r.fp,
+      rva: function () { return r.fp.sub(base); },
+      call: function (self) {
+        var a = Array.prototype.slice.call(arguments, 1);
+        var fn = fnFor(a.length);
+        a.unshift(self || NULL); a.push(r.mi);
+        return fn.apply(null, a);
+      }
+    };
+  }
+
+  // non-generic method -> callable (parallels adapter, but via reflection so it works for any type by name)
+  function method(owner, name, flags, sig) { return wrapCallable(methodInfo(owner, name, flags), sig); }
+
+  // ---- object construction ----
+  function create(typeNameOrPtr) { var t = (typeof typeNameOrPtr === 'string') ? type(typeNameOrPtr) : typeNameOrPtr; var o = activNew(t, NULL); if (o.isNull()) throw new Error('ffecR.create: Activator.CreateInstance = null'); return o; }
+  function array(typeNameOrPtr, n) { var t = (typeof typeNameOrPtr === 'string') ? type(typeNameOrPtr) : typeNameOrPtr; return arrNew(t, n, NULL); }
+
+  // ---- forgiving reflective invoke (reference-type args only; primitives need no boxing -> use .call) ----
+  // invoke(rmi, instance, [objArgs]) -> boxed result. Uses MethodBase.Invoke so the runtime coerces.
+  var _mbInvoke = null;
+  function invoke(rmi, instance, objArgs) {
+    if (!_mbInvoke) _mbInvoke = nf(RVA_METHODBASE_INVOKE, P, [P, P, P]);
+    objArgs = objArgs || [];
+    var arr = arrNew(type('System.Object'), objArgs.length, NULL);
+    for (var i = 0; i < objArgs.length; i++) arrSet(arr, i, objArgs[i] || NULL);  // caller passes boxed/managed objs
+    return _mbInvoke(rmi, instance || NULL, arr);
+  }
+
+  // ---- main-thread marshaling (managed calls MUST run on the il2cpp-attached pump thread) ----
+  // Android/PC bridge scripts call managed code from anywhere; on iOS that crashes off-main-thread.
+  // ffecR.onMain(fn) queues fn to run on the next CanvasUpdateRegistry.PerformUpdate (0x7149f60),
+  // lazily installing ONE pump hook (guarded by the prelude's HOOK so we never double-attach).
+  var _mainQ = [], _pumpOn = false;
+  function _drain() { var q = _mainQ; _mainQ = []; for (var i = 0; i < q.length; i++) { try { q[i](); } catch (e) { try { send('[ffecR onMain] ' + e.message); } catch (_) {} } } }
+  function onMain(fn) {
+    _mainQ.push(fn);
+    if (!_pumpOn) { _pumpOn = true; (globalThis.HOOK || Interceptor).attach(base.add(0x7149f60), { onEnter: function () { if (_mainQ.length) _drain(); } }); }
+  }
+
+  var R = {
+    base: base, BF: BF, nf: nf, sstr: sstr,
+    type: type, typeOf: typeOf, typeFromClass: typeFromClass, typeArray: typeArray,
+    method: method, methodInfo: methodInfo, resolveMI: resolveMI,
+    generic: generic, inflate: inflate, wrap: wrapCallable,
+    create: create, array: array, arrSet: arrSet, arrAt: arrAt, arrLen: arrLen,
+    invoke: invoke, onMain: onMain,
+    setDefaultAssembly: function (a) { DEFAULT_ASM = a; },
+
+    /* self-test: proves the whole chain on-device in one shot. Call ffecR.selftest() from a script.
+     * Resolves System.Type, builds List<int>, builds the Draw-Intro loader generic — all with zero game state. */
+    selftest: function () { onMain(R._selftestBody); },
+    _selftestBody: function () {
+      var log = [];
+      try { var st = type('System.Type'); log.push('Type.GetType ok ' + st); } catch (e) { log.push('FAIL type: ' + e.message); }
+      try { var li = create('System.Collections.Generic.List`1[[System.Int32]], mscorlib'); log.push('Activator List<int> ok ' + li); } catch (e) { log.push('(List activ optional) ' + e.message); }
+      var SHARED = base.add(0x3191f84);   // the shared LoadAssetWithHandleAsync<object> code — the build is correct iff fp matches
+      try {
+        var TABLE = base.add(0xc2924e8).readPointer();
+        var cadKlass = TABLE.add(9959 * 8).readPointer();     // CharacterAssetData (typeDefIndex 9959)
+        var cadType = typeFromClass(cadKlass);
+        log.push('typeFromClass(CharacterAssetData/9959) -> ' + cadType + '  name=' + (R.typeName ? R.typeName(cadType) : '?'));
+        var loader = generic('Command.AssetManager', 'LoadAssetWithHandleAsync', [cadType], R.BF.StatAll);
+        var match = loader.fp.equals(SHARED);
+        log.push('Draw-Intro loader built WITHOUT warm-up: code UF+0x' + loader.rva().toString(16) + ' MI ' + loader.mi + (match ? '  == shared 0x3191f84 ✓ (warm-up removable)' : '  != shared 0x3191f84 (check RGCTX/overload)'));
+      } catch (e) { log.push('loader build: ' + e.message + '  -> inspect vs dump.cs'); }
+      try { send('[ffecR selftest]\n  ' + log.join('\n  ')); } catch (e) {}
+      return log;
+    }
+  };
+  globalThis.ffecR = R;
+  try { send('[ffecR] ready — generics/reflection mini-bridge online (globalThis.ffecR)'); } catch (e) {}
+})();
+
+/* panel-aware buff-icon layout (frame-lift iteration) — assumes makeIl2 + __MAP defined above.
+ * Classifies each CharacterStatusEffectIconPresenter by its pfb_ui_battle_* panel ancestor, then grids its icons
+ * with PER-PANEL-TYPE params (main / friend1 / friend2 / boss / mini) so each can be positioned independently.
+ * Keeps the show-all byte patches. Perf-safe (null-checks, count gate). Tune LPT below; I re-drop live. */
+(function () {
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME ? HOME + '/Documents/ffec' : '/tmp', LOG = GD + '/ffec-mods.log', FF = GD + '/ffec-features.json';
+  try { var mk = new NativeFunction(Module.findGlobalExportByName('mkdir'), 'int', ['pointer', 'int']); mk(Memory.allocUtf8String(HOME + '/Documents'), 0x1ff); mk(Memory.allocUtf8String(GD), 0x1ff); } catch (e) {}
+  function log(s) { try { var f = new File(LOG, 'a'); f.write(s + '\n'); f.close(); } catch (e) {} }
+  function clog(s) { log(s); try { console.log('[ffec]' + s); } catch (e) {} }
+  clog('\n=== ffec iOS mods — Buff/Debuff Icons (Show all icons + rows + frames) @' + Date.now() + ' ===');
+  function flag(k, d) { try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); return j[k] !== undefined ? j[k] !== false : d; } catch (e) { return d; } }
+  function ok(p) { return !!p && !p.isNull(); }
+  function writeFlag(key, val) { try { var j = {}; try { j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) {} if (j[key] === val) return; j[key] = val; var f = new File(FF, 'w'); f.write(JSON.stringify(j, null, 2)); f.close(); log('  menu: wrote ' + key + '=' + val + ' (next launch)'); } catch (e) { log('  menu: flag write err ' + e); } }
+  // range-scan guards used ONLY by the cold menu code (not the hot layout path, which uses ok())
+  var ranges = null;
+  function readable(p) { if (!p || p.isNull()) return false; if (!ranges) { try { ranges = Process.enumerateRanges('r--'); } catch (e) { return false; } } for (var i = 0; i < ranges.length; i++) { var r = ranges[i]; if (p.compare(r.base) >= 0 && p.compare(r.base.add(r.size)) < 0) return true; } return false; }
+  function writableAt(p) { try { var wr = Process.enumerateRanges('rw-'); for (var i = 0; i < wr.length; i++) { var r = wr[i]; if (p.compare(r.base) >= 0 && p.compare(r.base.add(r.size)) < 0) return true; } } catch (e) {} return false; }
+
+  // (Modules 1 + 3 — the Privacy-tab relabel and its switch bind — are gone: the real "Mods" tab is ffec-modstab below.)
+  // Live switch: the Mods tab's "Show all icons" calls globalThis.ffecOnFlag(key, value) on a flip.
+  var ICON_ON = flag('iconrows', true), ICON_BASE = null;
+  var prevOnFlag = globalThis.ffecOnFlag;
+  globalThis.ffecOnFlag = function (k, v) {
+    if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {}
+    if (k !== 'iconrows' || v === ICON_ON) return;
+    ICON_ON = v; clog('iconrows -> ' + v + ' (live)');
+    if (ICON_BASE) patchIcons(ICON_BASE, v);
+  };
+
+  // PER-PANEL-TYPE grid params — dial these; rowdir -1=down/+1=up, on=false hides that type's rows.
+  var LPT = {
+    // up = lift (canvas units). baseX/baseY = the panel frame's SETTLED anchoredPosition (from the hierarchy probe);
+    // we set the frame to the ABSOLUTE target [baseX, baseY+up] — idempotent, ignores slide-in + prior lifts.
+    main:    { gridx: 5, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 0, compact: true, dx: -11.3, baseCIX: 0, baseCIY: -8, upMain: 3.5, targetDX: -30.5, targetBaseX: 0, targetBaseY: 20, on: true },  // target label LOCKED (left ~60px)
+    friend1: { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 65.8, baseX: -14, baseY: 478, on: true },  // top +94px (65.8cu)
+    friend2: { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 42, baseX: -14, baseY: 268, on: true },  // middle +60px (42cu)
+    boss:    { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 0,   baseX: 0,   baseY: 0,   on: true },
+    mini_main: { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 21.8, baseX: -122, baseY: 58,  on: true },  // bottom +45px (0.485 ratio)
+    mini2:     { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 46.8, baseX: -122, baseY: 268, on: true },  // middle +95px
+    mini1:     { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 72.2, baseX: -122, baseY: 478, on: true },  // top +150px
+    mini:    { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 0,   baseX: 0,   baseY: 0,   on: true },
+    other:   { gridx: 0, gridy: 0, perRow: 7, rowdir: -1, scale: 1, up: 0,   baseX: 0,   baseY: 0,   on: true }
+  };
+
+  // ---- show-all byte patches (iOS 4.x) ----
+  var ICON_PATCHES = [
+    [0xfb75f0, [0xF4, 0x4F, 0xBE, 0xA9], [0xC0, 0x03, 0x5F, 0xD6]],
+    [0xfb34f0, [0x39, 0x79, 0x1F, 0x53], [0xF9, 0x03, 0x1F, 0x2A]],
+    [0xfb34f4, [0x3A, 0x17, 0x00, 0x11], [0xFA, 0x7B, 0x00, 0x32]]
+  ];
+  function bytesEq(b, a) { for (var k = 0; k < a.length; k++) if (b[k] !== a[k]) return false; return true; }
+  function patchIcons(base, on) {
+    if (on === undefined) on = true;
+    var sites = ICON_PATCHES.map(function (p) { return { at: base.add(p[0]), o: p[1], n: p[2], r: p[0] }; });
+    for (var i = 0; i < sites.length; i++) { var c = new Uint8Array(sites[i].at.readByteArray(4)); if (!bytesEq(c, sites[i].o) && !bytesEq(c, sites[i].n)) { clog('icons: unexpected bytes @0x' + sites[i].r.toString(16) + ' — not patching'); return; } }
+    try { sites.forEach(function (s) { Memory.patchCode(s.at, 4, function (cd) { cd.writeByteArray(on ? s.n : s.o); }); }); clog(on ? 'icons: show-all patched' : 'icons: show-all reverted (game default)'); } catch (e) { clog('icons: patch err ' + e); }
+  }
+
+  function go() {
+    var m = Process.findModuleByName('UnityFramework'); if (!m) { clog('no UF; retry'); return false; }
+    var base = m.base; clog('UF base=' + base);
+    ICON_BASE = base;
+    if (ICON_ON) patchIcons(base, true); else clog('iconrows off (switch on the Mods tab turns it on)');
+    var il2; try { il2 = makeIl2(base, __MAP); } catch (e) { clog('makeIl2 err ' + e); return true; }
+    try {
+      var P = il2.cls('Command.Battle.CharacterStatusEffectIconPresenter');
+      var F = {
+        uia: P.method('UpdateIconsActive'),
+        getTransform: il2.cls('UnityEngine.Component').method('get_transform'),
+        getParent: il2.cls('UnityEngine.Transform').method('get_parent'),
+        getName: il2.cls('UnityEngine.Object').method('get_name'),
+        GCH: il2.cls('UnityEngine.Transform').method('GetChild', 1),
+        GCC: il2.cls('UnityEngine.Transform').method('get_childCount'),
+        GAP: il2.cls('UnityEngine.RectTransform').method('get_anchoredPosition'),
+        SAP: il2.cls('UnityEngine.RectTransform').method('set_anchoredPosition', 1),
+        SCL: il2.cls('UnityEngine.Transform').method('set_localScale', 1),
+        SEN: il2.cls('UnityEngine.Behaviour').method('set_enabled', 1),
+        SD: il2.cls('UnityEngine.RectTransform').method('get_sizeDelta'),
+        SSD: il2.cls('UnityEngine.RectTransform').method('set_sizeDelta', 1),
+        PIV: il2.cls('UnityEngine.RectTransform').method('get_pivot'),
+        AMIN: il2.cls('UnityEngine.RectTransform').method('get_anchorMin'),
+        AMAX: il2.cls('UnityEngine.RectTransform').method('get_anchorMax'),
+        GLP: il2.cls('UnityEngine.Transform').method('get_localPosition')
+      };
+      // compactMain: Android port — shrink CharacterInfoRoot by K and reflow its children (relative, so portable).
+      var COMPACT_K = 36, PORTRAIT_DOWN = 12;   // Android defaults; tune per-drop
+      var ORIG_H = 136;   // CharacterInfoRoot original height (probe); dev-only idempotency guard (ship loads once)
+      function compactMain(ci, s) {
+        if (s.compacted) return;
+        var sd = F.SD.call(ci), h0 = sd[1], n = F.GCC.call(ci), kids = [];
+        if (h0 < ORIG_H - 8) { s.compacted = true; clog('  compactMain: frame already compacted (h=' + Math.round(h0) + '), skip'); return; }
+        for (var i = 0; i < n; i++) {
+          var c = F.GCH.call(ci, i); if (!ok(c)) continue;
+          var amin = F.AMIN.call(c), amax = F.AMAX.call(c);
+          if (Math.abs(amin[1] - amax[1]) > 0.001) continue;   // stretched with the frame -> follows by itself
+          kids.push({ t: c, name: il2.readStr(F.getName.call(c)) || '', ly0: F.GLP.call(c)[1], h0: F.SD.call(c)[1], py: F.PIV.call(c)[1] });
+        }
+        F.SSD.call(ci, [sd[0], h0 - COMPACT_K]);
+        kids.forEach(function (k) {
+          var t = k.t, h = k.h0, want;
+          if (k.name.indexOf('CharacterThumbnail') >= 0) { h = Math.max(4, k.h0 - COMPACT_K); want = k.ly0 + (1 - k.py) * k.h0 - (1 - k.py) * h; }   // top stays
+          else if (k.name.indexOf('player_name') >= 0) want = k.ly0;                                                                                  // with top
+          else if (k.name.indexOf('select_button') >= 0) { h = k.h0 - COMPACT_K; want = k.ly0 + (0.5 - k.py) * k.h0 + COMPACT_K / 2 - (0.5 - k.py) * h; }  // fills frame
+          else want = k.ly0 + COMPACT_K;                                                                                                              // with bottom
+          if (h !== k.h0) { var s2 = F.SD.call(t); F.SSD.call(t, [s2[0], h]); }
+          var ap = F.GAP.call(t); F.SAP.call(t, [ap[0], ap[1] + want - F.GLP.call(t)[1]]);
+          if (k.name.indexOf('CharacterThumbnail') >= 0 && PORTRAIT_DOWN) {
+            for (var j = 0, nj = F.GCC.call(t); j < nj; j++) { var im = F.GCH.call(t, j); if (!ok(im)) continue; var ia = F.GAP.call(im); F.SAP.call(im, [ia[0], ia[1] - PORTRAIT_DOWN]); }
+          }
+        });
+        s.compacted = true;
+        clog('  compactMain: frame h ' + Math.round(h0) + ' -> ' + Math.round(h0 - COMPACT_K) + ', ' + kids.length + ' kids, portraitDown ' + PORTRAIT_DOWN);
+      }
+      var ACTIVE_OFF = P.fieldOff('_activeIconInfos'), INST_OFF = P.fieldOff('_instantiateTransform'), LG_OFF = P.fieldOff('_horizontalLayoutGroup');
+      var st = {}, clsLog = 0;
+
+      function classify(presenter) {
+        var t = F.getTransform.call(presenter), charInfo = NULL;
+        for (var i = 0; i < 10 && ok(t); i++) {
+          var nm = il2.readStr(F.getName.call(t)) || '', type = null;
+          if (nm.indexOf('CharacterInfoRoot') >= 0) charInfo = t;   // main's portrait/HP/icons sub-panel (NOT the action bar)
+          if (nm.indexOf('boss_status') >= 0) type = 'boss';
+          else if (nm.indexOf('player_status_mini') >= 0) type = 'mini_main';
+          else if (nm.indexOf('friend_status_mini_1') >= 0) type = 'mini1';
+          else if (nm.indexOf('friend_status_mini_2') >= 0) type = 'mini2';
+          else if (nm.indexOf('player_status') >= 0) type = 'main';
+          else if (nm.indexOf('friend_status_1') >= 0) type = 'friend1';
+          else if (nm.indexOf('friend_status_2') >= 0) type = 'friend2';
+          if (type) {
+            // MAIN: lift CharacterInfoRoot, not the whole player_status frame (which includes the action/ability bar)
+            var liftT = (type === 'main' && ok(charInfo)) ? charInfo : t;
+            return [type, nm, liftT, t];   // t = the matched panel node (main = player_status; used to find the target label)
+          }
+          t = F.getParent.call(t);
+        }
+        return ['other', '?', NULL, NULL];
+      }
+      function dumpTree(t, depth, pre) {
+        if (depth > 3 || !ok(t)) return;
+        var nm = il2.readStr(F.getName.call(t)) || '?', ap = '';
+        try { var a = F.GAP.call(t); ap = ' [' + Math.round(a[0]) + ',' + Math.round(a[1]) + ']'; } catch (e) {}
+        clog(pre + nm + ap);
+        if (/[Bb]utton|[Ss]kill|[Cc]ommand/.test(nm)) return;   // don't flood into the action bar
+        for (var i = 0, n = F.GCC.call(t); i < n && i < 12; i++) { var c = F.GCH.call(t, i); if (ok(c)) dumpTree(c, depth + 1, pre + ' '); }
+      }
+      function findDesc(t, name, depth) {
+        if (depth > 4 || !ok(t)) return NULL;
+        if ((il2.readStr(F.getName.call(t)) || '').indexOf(name) >= 0) return t;
+        for (var i = 0, n = F.GCC.call(t); i < n; i++) { var c = F.GCH.call(t, i); if (ok(c)) { var r = findDesc(c, name, depth + 1); if (ok(r)) return r; } }
+        return NULL;
+      }
+
+      function layout(presenter) {
+        var key = presenter.toString(), s = st[key];
+        if (!s) { var c = classify(presenter); s = st[key] = { type: c[0], panelT: c[2], psNode: c[3], panelX0: 0, panelY0: null, lastN: -1 }; if (clsLog++ < 10) clog('presenter @' + presenter + ' = ' + c[0] + ' (panel ' + c[1] + ')'); }
+        var lp = LPT[s.type] || LPT.other;
+        if (false && s.type === 'main' && !s.treeDumped && ok(s.psNode)) { s.treeDumped = true; clog('--- main panel subtree ---'); try { dumpTree(s.psNode, 0, ''); } catch (e) { clog('tree err ' + e); } }
+        // compact the main frame (Android compactMain port), once
+        if (s.type === 'main' && lp.compact && ok(s.panelT)) { try { compactMain(s.panelT, s); } catch (e) { clog('compact err ' + (e && e.stack || e)); } }
+        // main frame position (idempotent absolute: X = baseCIX+dx, Y = baseCIY+upMain) — one set so X and Y don't fight
+        if (s.type === 'main' && ok(s.panelT) && (lp.dx || lp.upMain)) { try { F.SAP.call(s.panelT, [(lp.baseCIX || 0) + (lp.dx || 0), (lp.baseCIY || 0) + (lp.upMain || 0)]); } catch (e) {} }
+        // target label (pfb_ui_battle_phase_target): move left, no vertical (idempotent absolute)
+        if (s.type === 'main' && lp.targetDX && ok(s.psNode)) {
+          if (s.targetT === undefined) s.targetT = findDesc(s.psNode, 'pfb_ui_battle_phase_target', 0);
+          if (ok(s.targetT)) { try { F.SAP.call(s.targetT, [(lp.targetBaseX || 0) + lp.targetDX, (lp.targetBaseY !== undefined ? lp.targetBaseY : 20)]); } catch (e) {} }
+        }
+        // panel lift (drift-safe): cache the frame's original anchoredPosition, always set to orig + up
+        if (lp.up && ok(s.panelT)) {
+          var tx = lp.baseX, ty = lp.baseY + lp.up;   // ABSOLUTE target (no reading -> no compounding / slide-in capture)
+          if (s.liftLogs === undefined) s.liftLogs = 0;
+          if (s.liftLogs++ < 4) { var pp = F.GAP.call(s.panelT); clog('  lift ' + s.type + ': cur=[' + Math.round(pp[0]) + ',' + Math.round(pp[1]) + '] -> abs [' + tx + ',' + ty + ']'); }
+          try { F.SAP.call(s.panelT, [tx, ty]); } catch (e) {}
+        }
+        var list = presenter.add(ACTIVE_OFF).readPointer(); if (!ok(list)) return;
+        var n = list.add(0x18).readS32(); if (n === s.lastN) return; s.lastN = n;
+        if (!lp.on) return;
+        var parent = presenter.add(INST_OFF).readPointer(); if (!ok(parent)) return;
+        var lg = presenter.add(LG_OFF).readPointer(); if (ok(lg)) { try { F.SEN.call(lg, 0); } catch (e) {} }  // disable layout group so our grid holds
+        var cnt = F.GCC.call(parent); if (cnt < 1 || cnt > 128) return;
+        // FIXED base relative to the icon container's origin — do NOT read a child's (already-moved) position (that drifts).
+        var sc = lp.scale || 1, per = lp.perRow || 7, step = (lp.step || 34) * sc;
+        if (!s.posLogged) { s.posLogged = true; clog(s.type + ': gridx=' + lp.gridx + ' gridy=' + lp.gridy + ' step=' + Math.round(step) + ' cnt=' + cnt + ' (fixed base)'); }
+        for (var i = 0; i < cnt; i++) {
+          var ci = F.GCH.call(parent, i); if (!ok(ci)) continue;
+          var col = i % per, row = (i / per) | 0;
+          try { F.SAP.call(ci, [lp.gridx + col * step, lp.gridy + lp.rowdir * row * step]); } catch (e) {}
+          if (sc !== 1) { try { F.SCL.call(ci, [sc, sc, sc]); } catch (e) {} }
+        }
+      }
+
+      F.uia.hook({ onEnter: function (a) { this.p = a[0]; }, onLeave: function () { if (!ICON_ON) return; try { if (ok(this.p)) layout(this.p); } catch (e) { if (clsLog < 12) { clsLog = 12; clog('layout err ' + (e && e.stack || e)); } } } });
+      clog('panel-aware layout hooked — fight; I will log each presenter\'s classified type');
+    } catch (e) { clog('resolve err ' + (e && e.stack || e)); }
+    return true;
+  }
+  var t = 0; (function poll() { try { if (go()) return; } catch (e) { clog('go threw ' + e); } if (++t < 40) setTimeout(poll, 2000); else clog('gave up'); })();
+})();
+
+/* iOS "Mods" tab — port of the Android ffec-mods-tab (ffec-mods.js ~7266-7847).
+ * Tab: Privacy (13) dropped from the Settings window's tab list, a NEW tab MODS (100) appended at the end (below
+ * Chat Settings). Page: MODS is shown as the Game page (presenter told GAME); the Game page's own sections are hidden
+ * and one copy per mod of its "Auto-convert" section (pfb_out_game_option_section_weapon) is shown instead. Any other
+ * tab puts the Game page back. Switch flips (SwitchButton.<Start>b__22_0) write Documents/ffec/ffec-features.json.
+ * Assumes makeIl2 + __MAP (ffec-namemap-modstab.json) defined above. All Unity work runs on the main thread (hooks,
+ * or the CanvasUpdateRegistry.PerformUpdate per-frame pump). */
+(function modstab() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(modstab, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base, il2 = makeIl2(base, __MAP);
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-modstab.log';
+  try { var mk = new NativeFunction(Module.findGlobalExportByName('mkdir'), 'int', ['pointer', 'int']); mk(Memory.allocUtf8String(HOME + '/Documents'), 0x1ff); mk(Memory.allocUtf8String(GD), 0x1ff); } catch (e) {}
+  var nlog = 0;
+  function mlog(s) { if (nlog++ > 400) return; try { send(s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+
+  var MODS = 100, GAME = 0, PRIVACY = 13;
+  var ITEMS = [
+    { key: 'iconrows', title: 'Buff/Debuff Icons', label: 'Show all icons',
+      desc: 'Every buff and debuff at once, 7 to a row, up to 3 rows, instead of 6 at a time. From the next fight.' },
+    { key: 'bufftimers', title: 'Buff/Debuff Icons', sub: true, label: 'Countdown on icons (timers)',
+      desc: 'A seconds countdown on each buff, debuff and status icon for its last 9 seconds.' },
+    { key: 'atbeven', title: 'ATB Segments', label: 'Even ATB segments',
+      desc: 'Extra ATB (from memoria etc.) gets segments as wide as the normal ones; shows up to 10. From the next fight.' },
+    { key: 'lbskip', title: 'Animation Skips', label: 'Limit Break skip button',
+      desc: 'Solo fights: a skip button on your limit breaks. Races to the final hit, shows it and its damage, then ends.' },
+    { key: 'bossskip', title: 'Animation Skips', sub: true, label: 'Enemy Skill skip button',
+      desc: 'Solo fights: a skip button on boss skills. Races to the last hit, shows it and its damage, then ends.' },
+    { key: 'turbo', kind: 'stepper', title: 'Battle Turbo', label: 'Battle speed',
+      desc: 'Solo fights run faster on top of the game\'s own speed button, from x1 (normal speed) to x3. From the next fight.' },
+    { key: 'drawoutfit', title: 'Draw Intro Outfit', label: 'Matching outfit + sword', excl: 'drawoutfitmix',
+      desc: 'Draw intros show the swordsman in a random outfit holding that outfit\'s own sword.' },
+    { key: 'drawoutfitmix', title: 'Draw Intro Outfit', sub: true, label: 'Random outfit + sword', def: false, excl: 'drawoutfit',
+      desc: 'A random outfit and a random sword, picked separately. Only one of these two can be on.' },
+    { key: 'drawch_cloud', title: 'Draw Intro Swordsman', label: 'Cloud',
+      desc: 'Who fights in the draw intro: one of the characters switched on here, picked at random each time (all off: Cloud), in one of his outfits with the sword set above.' },
+    { key: 'drawch_zack', title: 'Draw Intro Swordsman', sub: true, label: 'Zack', def: false, desc: 'Zack in one of his outfits.' },
+    { key: 'drawch_ysephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Young Sephiroth', def: false, desc: 'Sephiroth (Shinra\'s Hero) in one of his outfits.' },
+    { key: 'drawch_sephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Sephiroth', def: false, desc: 'Sephiroth (Original) in one of his outfits.' },
+    { key: 'drawch_angeal', title: 'Draw Intro Swordsman', sub: true, label: 'Angeal', def: false, desc: 'Angeal in one of his outfits.' },
+    { key: 'drawch_glenn', title: 'Draw Intro Swordsman', sub: true, label: 'Glenn', def: false, desc: 'Glenn in one of his outfits, with his axe.' },
+    { key: 'drawch_matt', title: 'Draw Intro Swordsman', sub: true, label: 'Matt', def: false, desc: 'Matt in one of his outfits.' },
+    { key: 'stampsheetskip', title: 'Stamp Sheet', label: 'Skip to the final stamp',
+      desc: 'Tap the screen while the stamp sheet after a draw is stamping: it races to the last stamp.' },
+    { key: 'noticesnew', title: 'Notices', label: 'Open only for new notices',
+      desc: 'The notices window opens by itself after login only when there\'s a notice you haven\'t read. The notices button still opens it.' },
+    { key: 'fastdl', title: 'Downloads', label: 'Fast downloads',
+      desc: 'Up to 32 downloads at once instead of 8 while the game starts up. From the next time the game starts.' },
+    { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
+      desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' }
+  ];
+  function readFeat() { try { return JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) { return {}; } }
+  function writeFeat(k, v) { var j = readFeat(); if (j[k] === v) return; j[k] = v; try { var f = new File(FF, 'w'); f.write(JSON.stringify(j, null, 2)); f.close(); mlog(k + ' -> ' + v); } catch (e) { mlog('write: ' + e); }
+    if (globalThis.ffecOnFlag) try { globalThis.ffecOnFlag(k, v); } catch (e) { mlog('onFlag ' + k + ': ' + e); } }
+  function isOn(j, it) { return it.def === false ? j[it.key] === true : j[it.key] !== false; }
+
+  // ---- native calls (instance: this, ...args, MI; statics this-less) ----
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+  var V2 = ['float', 'float'], V3 = ['float', 'float', 'float'], R4 = ['float', 'float', 'float', 'float'], P = 'pointer';
+  var F = {
+    toStr: il2.cls('System.Char').method('ToString', 0).fn(),
+    concat: new NativeFunction(il2.cls('System.String').method('Concat', 2).addr, P, [P, P, P]),
+    inst: nf(0x7066ea4, P, [P, P, P]),                 // Object.Instantiate(Object, Transform)  static
+    alive: nf(0x70664ec, 'bool', [P, P]),              // Object.op_Implicit                     static
+    getName: nf(0x70666b4, P, [P, P]), setName: nf(0x7066774, 'void', [P, P, P]),
+    child: nf(0x7072008, P, [P, 'int', P]), nChild: nf(0x7071900, 'int', [P, P]), parent: nf(0x706f3fc, P, [P, P]),
+    go: nf(0x7060b10, P, [P, P]),                      // Component.get_gameObject
+    tr: nf(0x7060ad0, P, [P, P]),                      // Component.get_transform
+    active: nf(0x7062834, 'void', [P, 'bool', P]), activeSelf: nf(0x7062884, 'bool', [P, P]), activeH: nf(0x70628c4, 'bool', [P, P]),
+    goComp: nf(0x7062008, P, [P, P, P]),               // GameObject.GetComponent(string)
+    enabled: nf(0x70609d0, 'void', [P, 'bool', P]),    // Behaviour.set_enabled
+    setText: nf(0x6fa02c0, 'void', [P, P, P]), prefH: nf(0x6fa3474, 'float', [P, P]),
+    swState: nf(0x8f6050, 'void', [P, 'bool', 'bool', P]),
+    rect: nf(0x706dbfc, R4, [P, P]),
+    getSD: nf(0x706e08c, V2, [P, P]), setSD: nf(0x706e134, 'void', [P, V2, P]),
+    getAP: nf(0x706df40, V2, [P, P]), setAP: nf(0x706dfe8, 'void', [P, V2, P]),
+    getLP: nf(0x706e364, V3, [P, P]), setLP: nf(0x706e460, 'void', [P, V3, P]),
+    pos: nf(0x706f694, V3, [P, P]), lossy: nf(0x7071c24, V3, [P, P]), pivot: nf(0x706e1d8, V2, [P, P]),
+    lePref: nf(0x7292b20, 'void', [P, 'float', P]), leMinH: nf(0x7292a00, 'float', [P, P]), leSetMin: nf(0x7292a08, 'void', [P, 'float', P]),
+    rebuild: nf(0x7293888, 'void', [P, P]),            // LayoutRebuilder.ForceRebuildLayoutImmediate  static
+    srContent: nf(0x729d6f4, P, [P, P])
+  };
+  function ok(p) { return !!p && !p.isNull(); }
+  function sstr(j) { var o = null; for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = F.toStr(c, NULL); o = o ? F.concat(o, one, NULL) : one; } return o; }
+  function alive(o) { return ok(o) && !!F.alive(o, NULL); }
+  function nm(t) { return il2.readStr(F.getName(t, NULL)) || ''; }
+  function goOf(t) { return F.go(t, NULL); }
+  function comp(t, type) { var c = F.goComp(goOf(t), sstr(type), NULL); return ok(c) ? c : null; }
+  function kids(t) { var o = [], n = F.nChild(t, NULL); for (var i = 0; i < n; i++) o.push(F.child(t, i, NULL)); return o; }
+  function child(t, path) {
+    var parts = path.split('/');
+    for (var i = 0; i < parts.length && t; i++) { var hit = null, ks = kids(t); for (var c = 0; c < ks.length && !hit; c++) if (nm(ks[c]) === parts[i]) hit = ks[c]; t = hit; }
+    return t;
+  }
+  function setText(t, s) {
+    if (!t) return;
+    var ad = comp(t, 'TextMeshProLocalizeTextAdapter'); if (ad) F.enabled(ad, 0, NULL);   // keep localisation off our text
+    var tm = comp(t, 'TextMeshProUGUI'); if (tm) F.setText(tm, sstr(s), NULL);
+  }
+  function rectH(t) { try { return F.rect(t, NULL)[3]; } catch (e) { return -1; } }
+  function setH(le, h) { if (!le) return; F.lePref(le, h, NULL); try { if (F.leMinH(le, NULL) > h) F.leSetMin(le, h, NULL); } catch (e) {} }
+
+  // ================= tab: Privacy out, Mods appended (in place, same length) =================
+  function rewrite(h) {
+    var n = h.add(0x18).readU32(), d = h.add(0x20), v = [], hasGame = false;
+    for (var i = 0; i < n; i++) { var x = d.add(i * 4).readS32(); if (x === MODS) return; if (x === GAME) hasGame = true; v.push(x); }
+    var p = v.indexOf(PRIVACY); if (!hasGame || p < 0) return;
+    v.splice(p, 1); v.push(MODS);
+    for (i = 0; i < n; i++) d.add(i * 4).writeS32(v[i]);
+    mlog('tabs -> ' + JSON.stringify(v));
+  }
+  var pres = null, page = null, want = false, ours = {}, switches = {}, syncing = false, modsOn = false, leaveAt = 0, fitAt = 0, fixes = 0;
+  [0x1705434, 0x170612c].forEach(function (r, i) { HOOK.attach(base.add(r), { onEnter: function (a) {
+    try { rewrite(a[1]); } catch (e) { mlog('rewrite err ' + e); }
+    if (i === 0) { want = false; modsOn = false; page = null; volTpl = null; }
+  } }); });
+  var stAddr = base.add(0x170140c), stOrig = new NativeFunction(stAddr, 'void', [P, 'int', P]);
+  HOOK.replace(stAddr, new NativeCallback(function (self, type, mi) {
+    if (type !== MODS) { stOrig(self, type, mi); return; }
+    try { F.setText(self.add(0x20).readPointer(), sstr('Mods'), NULL); } catch (e) { mlog('label err ' + e); }
+  }, 'void', [P, 'int', P]));
+  HOOK.attach(base.add(0x1705dec), { onEnter: function (a) { if (a[3].toInt32() === MODS) a[3] = ptr(GAME); } });
+  HOOK.attach(base.add(0x170c26c), { onEnter: function (a) {
+    var to = a[1].and(0xffffffff).toInt32(), from = a[1].shr(32).toInt32();
+    if (from === MODS) a[1] = ptr(GAME).shl(32).or(to);
+  } });
+  HOOK.attach(base.add(0x1701d10), { onEnter: function (a) { if (want && a[1].toInt32() === GAME) a[1] = ptr(MODS); } });
+
+  // the page on screen: the active Game page under the window's current layout
+  function livePage() {
+    if (!alive(pres)) return null;
+    var view = pres.add(0x88).readPointer(); if (!alive(view)) return null;            // _view
+    var lay = view.add(0x40).readPointer(); if (!alive(lay)) return null;              // CurrentLayoutContent
+    var par = lay.add(0x20).readPointer(); if (!alive(par)) return null;               // _mainContentParent
+    var ks = kids(par);
+    for (var i = 0; i < ks.length; i++) if (F.activeH(goOf(ks[i]), NULL) && comp(ks[i], 'OptionMainContentGame')) return ks[i];
+    return null;
+  }
+  function scroller() { try { var lay = pres.add(0x88).readPointer().add(0x40).readPointer(); var sr = lay.add(0x38).readPointer(); return alive(sr) ? sr : null; } catch (e) { return null; } }
+
+  // ================= rows =================
+  var DESC = 'pfb_out_game_option_parts_section_content/Content/SectionDescription', BAR = 'pfb_out_game_option_parts_section_title/BackGround',
+      NAME = 'pfb_out_game_option_parts_section_content/Content/pfb_out_game_title_label_b/TitleText',
+      TITLE = 'pfb_out_game_option_parts_section_title/BackGround/TitleText';
+  // a sub row: no title bar, shorter by the bar's room; text block moved to the top, switch kept beside it
+  var subLogs = 0;
+  function subRow(t) {
+    var title = child(t, 'pfb_out_game_option_parts_section_title'), cont = child(t, 'pfb_out_game_option_parts_section_content'), swT = child(t, 'pfb_out_game_toggle_switch_button');
+    if (!title || !cont || !swT) { mlog('sub row: parts missing'); return; }
+    var cut = -F.getAP(cont, NULL)[1];
+    var swOff = F.getLP(swT, NULL)[1] - F.getLP(cont, NULL)[1];
+    var h0 = rectH(t), h1 = h0 - cut;
+    setH(comp(t, 'LayoutElement'), h1);
+    var sd = F.getSD(t, NULL); F.setSD(t, [sd[0], sd[1] - cut], NULL);
+    F.active(goOf(title), 0, NULL);
+    var ap = F.getAP(cont, NULL); F.setAP(cont, [ap[0], ap[1] + cut], NULL);
+    var lp = F.getLP(swT, NULL); F.setLP(swT, [lp[0], F.getLP(cont, NULL)[1] + swOff, lp[2]], NULL);
+    if (subLogs++ < 2) mlog('sub row: h ' + Math.round(h0) + ' -> ' + Math.round(rectH(t)) + ' (cut ' + cut + ')');
+  }
+  // spacing: the game's own description-to-next gap (Game page: weapon section's description to the next bar)
+  var refGap = null, gapLogs = 0;
+  function wTop(t) { var p = F.pos(t, NULL), pv = F.pivot(t, NULL), sy = F.lossy(t, NULL)[1]; return p[1] + (1 - pv[1]) * rectH(t) * sy; }
+  function descBottom(t) { var sy = F.lossy(t, NULL)[1], tm = comp(t, 'TextMeshProUGUI'); var th = tm ? F.prefH(tm, NULL) : rectH(t); return wTop(t) - th * sy; }
+  function setSecH(t, h) {
+    var top0 = (1 - F.pivot(t, NULL)[1]) * rectH(t), ks = kids(t).map(function (k) { return { k: k, off: F.getLP(k, NULL)[1] - top0 }; });
+    setH(comp(t, 'LayoutElement'), h);
+    var sd = F.getSD(t, NULL); F.setSD(t, [sd[0], sd[1] + (h - rectH(t))], NULL);
+    var top1 = (1 - F.pivot(t, NULL)[1]) * rectH(t);
+    ks.forEach(function (x) { var lp = F.getLP(x.k, NULL); F.setLP(x.k, [lp[0], top1 + x.off, lp[2]], NULL); });
+  }
+  function measureRef(pg) {
+    if (refGap !== null) return;
+    var a = child(pg, 'pfb_out_game_option_section_weapon'), b = child(pg, 'pfb_out_game_option_section_dialog_display');
+    if (!a || !b || !child(a, DESC) || !child(b, BAR)) { mlog('gaps: game sections not found'); return; }
+    var sy = F.lossy(a, NULL)[1], g = (descBottom(child(a, DESC)) - wTop(child(b, BAR))) / sy;
+    refGap = g >= 10 && g <= 80 ? g : 33;
+    mlog('gaps: game gap ' + Math.round(g) + (refGap !== g ? ' (not laid out, 33 used)' : ''));
+  }
+  function evenGaps(o) {
+    if (refGap === null || o.gapsDone) return;
+    o.gapsDone = true;
+    var ch = [];
+    for (var i = 0; i + 1 < o.list.length; i++) {
+      var t = o.list[i].t, nx = o.list[i + 1].t;
+      var d = child(t, DESC), nt = child(nx, o.list[i + 1].it.sub ? NAME : BAR); if (!d || !nt) continue;
+      var gap = (descBottom(d) - wTop(nt)) / F.lossy(t, NULL)[1];
+      ch.push({ t: t, h: rectH(t) + (refGap - gap), gap: gap, k: o.list[i].it.key });
+    }
+    if (ch.some(function (x) { return Math.abs(x.gap) > 400; })) { o.gapsDone = false; if (gapLogs++ < 4) mlog('gaps: not laid out yet'); return; }
+    ch.forEach(function (x) { setSecH(x.t, x.h); });
+    if (gapLogs++ < 2) mlog('gaps: ' + ch.map(function (x) { return x.k + ' ' + Math.round(x.gap) + '->' + Math.round(refGap); }).join(', '));
+  }
+  function build(pg) {
+    var key = pg.toString(); if (ours[key]) return ours[key];
+    var tpl = child(pg, 'pfb_out_game_option_section_weapon'); if (!tpl) { mlog('no section to copy'); return null; }
+    try { measureRef(pg); } catch (e) { mlog('gaps ref: ' + e); }
+    var list = [];
+    ITEMS.forEach(function (it) {
+      if (it.kind === 'stepper') {
+        try { var ms = makeStepper(pg, it); if (ms) { setText(child(ms.t, TITLE), it.title); setText(child(ms.t, NAME), it.label); setText(child(ms.t, DESC), it.desc); list.push({ t: ms.t, go: goOf(ms.t), sw: null, it: it, al: ms.al }); } }
+        catch (e) { mlog('stepper ' + it.key + ': ' + (e.stack || e)); }
+        return;
+      }
+      try {
+        var t = F.inst(tpl, pg, NULL);                        // Transform in -> Transform clone, under the page
+        F.setName(goOf(t), sstr('ffec-mod-' + it.key), NULL);
+        setText(child(t, TITLE), it.title);
+        if (it.sub) try { subRow(t); } catch (e) { mlog('sub row ' + it.key + ': ' + e); }
+        setText(child(t, NAME), it.label);
+        setText(child(t, DESC), it.desc);
+        var swT = child(t, 'pfb_out_game_toggle_switch_button'), sw = swT ? comp(swT, 'SwitchButton') : null;
+        if (sw) switches[sw.toString()] = it.key; else mlog('row ' + it.key + ': no switch');
+        list.push({ t: t, go: goOf(t), sw: sw, it: it });
+      } catch (e) { mlog('row ' + it.key + ': ' + (e.stack || e)); }
+    });
+    mlog('built ' + list.length + ' rows');
+    return (ours[key] = { list: list, hidden: [] });
+  }
+  // ================= Battle Turbo: the Sound tab's volume row (title, name, description, - / + and a slider) =================
+  // Command.UI.NumericStepper, percent 100..300 in steps of 25, shown as "x1.00".."x3.00"; saved as "turbo" (1..3)
+  var NS = { setup: nf(0x7b31e4, 'void', [P, 'bool', 'int64', 'int64', 'int64', 'int64', 'int64', 'int64', 'bool', 'int', 'bool', P]),
+    setSel: nf(0x7b3f70, 'void', [P, 'int64', P]), refresh: nf(0x7b3b84, 'void', [P, P]), enable: nf(0x7b3db0, 'void', [P, 'bool', P]),
+    setupEvent: nf(0x7b3444, 'void', [P, P]) };
+  var NSK = il2.cls('Command.UI.NumericStepper'), NS_MI = NSK.method('Setup', 9).methodInfo(NSK.klass());
+  var NSO = { selText: 0x28, maxText: 0x30, minText: 0x38, step: 0xa8, selMax: 0xb8, iSelMax: 0xe8, iSel: 0xf8, sel: 0x100, events: 0x108 };
+  var steppers = {}, volTpl = null, lateSt = null, lateAt = 0;
+  function rpVal(rp) { return ok(rp) ? rp.add(0x10).readS64().toNumber() : 0; }   // ReactiveProperty<long>.value
+  function fmtX(c) { return 'x' + (c / 100).toFixed(2); }
+  function stepperShow(st, late) {
+    try {
+      var c = late ? rpVal(st.h.add(NSO.sel).readPointer()) : rpVal(st.h.add(NSO.iSel).readPointer()) * st.h.add(NSO.step).readS64().toNumber();
+      if (!(c >= 100)) return;
+      [[NSO.selText, fmtX(c)], [NSO.maxText, fmtX(300)], [NSO.minText, fmtX(100)]].forEach(function (x) { var tm = st.h.add(x[0]).readPointer(); if (alive(tm)) F.setText(tm, sstr(x[1]), NULL); });
+      if (!syncing) { var v = Math.round(c / 25) / 4; if (Number(readFeat()[st.it.key] || 1) !== v) writeFeat(st.it.key, v); }
+    } catch (e) { mlog('stepper show: ' + e); }
+  }
+  function volumeTemplate() {
+    volTpl = null;                                       // looked up fresh for every build: a row kept from an earlier
+                                                         // Settings window is freed memory (Instantiate faulted -> soft lock)
+    var find = function (root) { var hit = null; (function walk(t, d) { if (hit || d > 4) return; var ks = kids(t); for (var i = 0; i < ks.length && !hit; i++) { if (nm(ks[i]) === 'pfb_out_game_option_section_volume') hit = ks[i]; else walk(ks[i], d + 1); } })(root, 0); return hit; };
+    try {
+      var view = pres.add(0x88).readPointer();
+      [0x18, 0x20].forEach(function (off) { if (volTpl) return; var l = view.add(off).readPointer(); if (!alive(l)) return; var par = l.add(0x20).readPointer(); if (alive(par)) { var h = find(par); if (h) volTpl = h; } });
+    } catch (e) { mlog('stepper: page search ' + e); }
+    if (volTpl) { mlog('stepper: volume row from the Sound page'); return volTpl; }
+    // no Sound page made yet: the window's own Sound page PREFAB. presenter._optionContentDictionary (+0x80) is a
+    // Command.SerializableDictionary<OptionContentType, OptionContentSet>: _keyValuePairs (+0x10) = List<struct {int Key;
+    // OptionContentSet Value}> (16-byte entries); OptionContentSet.mainContentPrefab (+0x10) = the page prefab component.
+    try {
+      var dict = pres.add(0x80).readPointer(), list = ok(dict) ? dict.add(0x10).readPointer() : NULL;
+      var items = ok(list) ? list.add(0x10).readPointer() : NULL, n = ok(list) ? list.add(0x18).readS32() : 0;
+      for (var i = 0; i < n && i < 32 && !volTpl; i++) {
+        var at = items.add(0x20 + i * 16); if (at.readS32() !== 1) continue;          // OptionContentType.Sound
+        var set = at.add(8).readPointer(), pf = ok(set) ? set.add(0x10).readPointer() : NULL;
+        if (alive(pf)) { var h = find(F.tr(pf, NULL)); if (h) volTpl = h; }
+      }
+    } catch (e) { mlog('stepper: prefab search ' + e); }
+    mlog(volTpl ? 'stepper: volume row from the Sound page prefab' : 'stepper: no volume row found (Sound page or prefab)');
+    return volTpl;
+  }
+  function makeStepper(pg, it) {
+    var tpl = volumeTemplate(); if (!tpl) return null;
+    var t = F.inst(tpl, pg, NULL), g = goOf(t);
+    F.setName(g, sstr('ffec-mod-' + it.key), NULL); F.active(g, 1, NULL);
+    var mute = child(t, 'pfb_out_game_toggle_icon_button'); if (mute) F.active(goOf(mute), 0, NULL);
+    // the volume block holds two rows (BGM, then Sound Effects/Voices: _1 parts) - only the first is kept
+    var seen = {};
+    kids(t).forEach(function (k) { var kn = nm(k); if (seen[kn] || /_1$/.test(kn)) F.active(goOf(k), 0, NULL); seen[kn] = true; });
+    var stT = child(t, 'pfb_out_game_parts_numeric_stepper'), st = stT ? comp(stT, 'NumericStepper') : null;
+    if (!st) { mlog('stepper: no NumericStepper in the volume row'); F.active(g, 0, NULL); return null; }
+    steppers[st.toString()] = it;
+    var cur = Math.round(Math.min(3, Math.max(1, Number(readFeat()[it.key]) || 1)) * 4) * 25;
+    syncing = true;
+    try { NS.setup(st, 1, 300, cur, 100, 25, 0, 0, 0, 999, 0, NS_MI); } finally { syncing = false; }
+    if (st.add(NSO.selMax).readS64().toNumber() < 300) {           // pickable up to the max, as on the Sound tab
+      st.add(NSO.selMax).writeS64(300); st.add(NSO.iSelMax).writeS64(12);
+      syncing = true; try { NS.setSel(st, cur, NULL); NS.refresh(st, NULL); } finally { syncing = false; }
+    }
+    NS.enable(st, 1, NULL);
+    var ed = st.add(NSO.events).readPointer(), n0 = ok(ed) ? ed.add(0x28).readS32() : 0;
+    if (!n0) { NS.setupEvent(st, NULL); mlog('stepper: events wired'); }
+    stepperShow({ h: st, it: it });
+    mlog('stepper: ' + it.key + ' row made, x' + (cur / 100) + ' (events ' + n0 + ')');
+    var dn = st.add(0x20).readPointer();                         // _downButton (the minus)
+    var cont = child(t, 'pfb_out_game_option_parts_section_content');
+    var al = { mute: mute, minus: alive(dn) ? F.tr(dn, NULL) : null, cont: cont, inner: cont ? child(cont, 'Content') : null,
+               lab: child(t, 'pfb_out_game_option_parts_section_content/Content/pfb_out_game_title_label_b'), desc: child(t, DESC) };
+    return { t: t, st: st, al: al };
+  }
+  // the label's underline and the description end as far before the minus button as the Sound tab's end before its
+  // mute button (measured on the copied row itself, world units -> canvas units for the log)
+  function lEdge(t) { var p = F.pos(t, NULL), pv = F.pivot(t, NULL); return p[0] - pv[0] * F.rect(t, NULL)[2] * F.lossy(t, NULL)[0]; }
+  function rEdge(t) { var p = F.pos(t, NULL), pv = F.pivot(t, NULL); return p[0] + (1 - pv[0]) * F.rect(t, NULL)[2] * F.lossy(t, NULL)[0]; }
+  function widenRight(e, dW) { var sx = F.lossy(e, NULL)[0], d = dW / sx, sd = F.getSD(e, NULL), pv = F.pivot(e, NULL), ap = F.getAP(e, NULL); F.setSD(e, [sd[0] + d, sd[1]], NULL); F.setAP(e, [ap[0] + d * pv[0], ap[1]], NULL); }
+  function alignTo(pg, node, chain, target) {
+    for (var i = 0; i < chain.length; i++) {
+      var rem = target - rEdge(node); if (Math.abs(rem) < 0.5 * F.lossy(node, NULL)[0]) break;
+      if (chain[i]) { widenRight(chain[i], rem); F.rebuild(pg, NULL); }
+    }
+    return target - rEdge(node);
+  }
+  function alignStepper(pg, o) {
+    o.list.forEach(function (x) {
+      var a = x.al; if (!a || a.done) return; a.done = true;
+      try {
+        if (!a.mute || !a.minus || !a.lab || !a.desc) { mlog('align: parts missing'); return; }
+        var cu = F.lossy(pg, NULL)[0];                               // world units per page unit
+        var muteL = lEdge(a.mute), minusL = lEdge(a.minus);
+        var dLab = muteL - rEdge(a.lab), dDesc = muteL - rEdge(a.desc);
+        var r1 = alignTo(pg, a.lab, [a.cont, a.inner, a.lab], minusL - dLab);
+        var r2 = alignTo(pg, a.desc, [a.desc], minusL - dDesc);
+        mlog('align: Sound gaps label->mute ' + (dLab / cu).toFixed(1) + 'cu (' + Math.round(dLab / cu / 0.5) + 'px), desc box->mute ' + (dDesc / cu).toFixed(1) +
+             'cu; now label->minus ' + ((lEdge(a.minus) - rEdge(a.lab)) / cu).toFixed(1) + 'cu, desc->minus ' + ((lEdge(a.minus) - rEdge(a.desc)) / cu).toFixed(1) +
+             'cu (left over ' + (r1 / cu).toFixed(1) + '/' + (r2 / cu).toFixed(1) + ')');
+      } catch (e) { mlog('align: ' + (e.stack || e)); }
+    });
+  }
+  HOOK.attach(NS.refresh, { onEnter: function (a) { var it = steppers[a[0].toString()]; this.st = it ? { h: a[0], it: it } : null; },
+    onLeave: function () { if (!this.st) return; stepperShow(this.st); lateSt = this.st; lateAt = Date.now() + 60; } });
+
+  function syncSwitches(o) { var j = readFeat(); o.list.forEach(function (x) { if (x.sw) try { F.swState(x.sw, isOn(j, x.it) ? 1 : 0, 0, NULL); } catch (e) { mlog('state: ' + e); } }); }
+
+  // scroll: the scroller's content keeps the height Game's sections gave it -> grown to fit ours, given back on leave
+  var grown = null, fitLogs = 0;
+  function fitContent() {
+    if (!alive(page)) return;
+    try { var oo = ours[page.toString()]; if (oo) evenGaps(oo); } catch (e) { mlog('gaps: ' + e); }
+    var sr = scroller(); if (!sr) { if (fitLogs++ < 2) mlog('fit: no scroller'); return; }
+    var content = F.srContent(sr, NULL); if (!alive(content)) return;
+    for (var t = page, n = 0; ok(t) && n < 8; t = F.parent(t, NULL), n++) { try { F.rebuild(t, NULL); } catch (e) {} if (t.equals(content)) break; }
+    var need = 0; kids(page).forEach(function (k) { if (F.activeSelf(goOf(k), NULL)) need += rectH(k); });
+    need = Math.max(need, rectH(page));
+    var have = rectH(content);
+    if (need > 0 && have < need + 40) {
+      var sd = F.getSD(content, NULL); if (!grown) grown = { content: content, y: sd[1] };
+      F.setSD(content, [sd[0], sd[1] + (need - have) + 40], NULL);
+      if (fitLogs++ < 4) mlog('fit: content ' + Math.round(have) + ' -> ' + Math.round(rectH(content)) + ' (sections ' + Math.round(need) + ')');
+    } else if (fitLogs++ < 4) mlog('fit: content ' + Math.round(have) + ', sections ' + Math.round(need) + ' - fits');
+  }
+
+  function show(mods, quiet) {
+    if (!mods) {
+      Object.keys(ours).forEach(function (k) {
+        var o = ours[k]; if (!o.on) return; o.on = false;
+        o.list.forEach(function (x) { if (alive(x.go)) F.active(x.go, 0, NULL); });
+        o.hidden.forEach(function (g) { if (alive(g)) F.active(g, 1, NULL); });
+        o.hidden = [];
+      });
+      if (grown) { try { if (alive(grown.content)) { var sd = F.getSD(grown.content, NULL); F.setSD(grown.content, [sd[0], grown.y], NULL); } } catch (e) {} grown = null; }
+      modsOn = false; return;
+    }
+    var lp = livePage(); if (lp) page = lp;
+    if (!alive(page)) return;
+    var o = build(page); if (!o) return;
+    var mine = {}; o.list.forEach(function (x) { mine[x.go.toString()] = true; });
+    var n2 = 0;
+    kids(page).forEach(function (k) {
+      var g = goOf(k); if (mine[g.toString()]) return;
+      if (F.activeSelf(g, NULL)) { if (!o.hidden.some(function (h) { return h.equals(g); })) o.hidden.push(g); F.active(g, 0, NULL); n2++; }
+    });
+    o.list.forEach(function (x) { if (!F.activeSelf(x.go, NULL)) { F.active(x.go, 1, NULL); n2++; } });
+    if (!o.gapsDone) try { F.rebuild(page, NULL); alignStepper(page, o); F.rebuild(page, NULL); evenGaps(o); F.rebuild(page, NULL); } catch (e) { mlog('gaps now: ' + e); }
+    if (!o.on) { syncing = true; try { syncSwitches(o); } finally { syncing = false; } o.resyncAt = Date.now() + 200; }
+    if (n2 && (!quiet || fixes++ < 10)) mlog((quiet ? 're-applied (' : 'mods page on (') + n2 + ' changes)');
+    if (n2) fitAt = Date.now() + 120;
+    o.on = true; modsOn = true;
+  }
+
+  HOOK.attach(base.add(0x1705c44), { onEnter: function (a) {          // ActivateContentAsync(ct, type, ...)
+    var type = a[2].toInt32(), mods = type === MODS;
+    pres = a[0];
+    if (mods) a[2] = ptr(GAME);
+    want = mods;
+    if (mods || type === GAME) { leaveAt = 0; try { show(mods); } catch (e) { mlog('show: ' + (e.stack || e)); } }
+    else leaveAt = Date.now() + 400;                                         // other tab: put Game back once it's off screen
+  } });
+  [0x1704e1c, 0x1704c14].forEach(function (r) {                              // ModalWillCloseAsync / OnDestroyInternal
+    HOOK.attach(base.add(r), { onEnter: function () { want = false; modsOn = false; pres = null; page = null; ours = {}; switches = {}; steppers = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
+  });
+
+  // main-thread pump (every frame; cheap when idle)
+  var lastKeep = 0;
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {
+    if (!pres) return;
+    var now = Date.now();
+    try {
+      if (leaveAt && now >= leaveAt) { leaveAt = 0; if (!want) show(false); }
+      if (fitAt && now >= fitAt) { fitAt = 0; fitContent(); }
+      if (lateAt && now >= lateAt) { lateAt = 0; if (lateSt) stepperShow(lateSt, true); }
+      if (want) {
+        Object.keys(ours).forEach(function (k) { var o = ours[k]; if (o.resyncAt && now >= o.resyncAt) { o.resyncAt = 0; syncing = true; try { syncSwitches(o); } finally { syncing = false; } } });
+        if (now - lastKeep > 250) { lastKeep = now; show(true, true); }
+      }
+    } catch (e) { if (fixes++ < 10) mlog('pump: ' + (e.stack || e)); }
+  } });
+
+  // switch flips -> flag store
+  HOOK.attach(base.add(0x8f63e4), { onEnter: function (a) {
+    var k = switches[a[0].toString()]; if (!k || !modsOn || syncing) return;
+    var it = ITEMS.filter(function (x) { return x.key === k; })[0], v = (a[1].toInt32() & 1) === 1;
+    if (v && it.excl) {
+      var others = [it.excl];
+      others.forEach(function (x) { writeFeat(x, false); });
+      Object.keys(ours).forEach(function (pk) { ours[pk].list.forEach(function (x) {
+        if (others.indexOf(x.it.key) < 0 || !x.sw) return;
+        syncing = true; try { F.swState(x.sw, 0, 0, NULL); } catch (e) { mlog('excl: ' + e); } finally { syncing = false; }
+      }); });
+      mlog(k + ' on - ' + others.join(', ') + ' turned off');
+    }
+    writeFeat(k, v);
+  } });
+  mlog('mods-tab ready (' + ITEMS.length + ' items incl. turbo slider) - close & reopen Settings, tap Mods');
+})();
+
+/* ffec-buff-timers (iOS port of the Android/Reawakened mod, ffec-mods.js ~4620-4945): a countdown on each
+ * buff/debuff/status icon for its last 9 seconds. Command.Battle.StatusEffectIcon._restTime (float s, 9999 = no end)
+ * is what the game counts down. Each icon gets a copy of a TextMeshPro text the battle UI already has ("ffec-timer"),
+ * in a column on the icon's left edge, in its own CanvasGroup that ignores the icon's blink; its alpha follows the
+ * CanvasGroups above the row (so digits vanish with the battle UI). Digits: floor(_restTime), 9..0; nothing at >= 10.
+ * Rows are collected where the game lays them out (CharacterStatusEffectIconPresenter.UpdateIconsActive / Setup ->
+ * _activeIconInfos), marked and read once at the next tick. Every kept object is held by a managed GCHandle (the
+ * Android crash lesson: pooled icons freed after a fight). Ticks run on the main thread from the
+ * CanvasUpdateRegistry.PerformUpdate per-frame pump: digits every 200 ms, their fade (row visibility) every frame. Switch: "bufftimers" (on unless false), live.
+ * Assumes makeIl2 + __MAP defined above (only for String/Char helpers). */
+(function bufftimers() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(bufftimers, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base, il2 = makeIl2(base, __MAP);
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-bufftimers.log';
+  var nlog = 0;
+  function ilog(s) { if (nlog++ > 200) return; try { send('[timers] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  function flag(k, d) { try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); return j[k] !== undefined ? j[k] !== false : d; } catch (e) { return d; } }
+  var ON = flag('bufftimers', true);
+  var prevOnFlag = globalThis.ffecOnFlag;
+  globalThis.ffecOnFlag = function (k, v) { if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {} if (k === 'bufftimers' && v !== ON) { ON = v; ilog('bufftimers -> ' + v + ' (live)'); } };
+
+  var SHOW_BELOW = 10, TICK_MS = 200, NAME = 'ffec-timer';
+  var RGB = [1, 1, 0.55, 1], BUFF_STROKE = [10, 45, 125], DEBUFF_STROKE = [125, 15, 25], STROKE_WIDTH = 0.15, FACE_DILATE = 0.25;
+  var DIGIT_FONT = 20, DIGIT_BOX = 12, DIGIT_X = 3, DIGIT_Y = -2;
+  var REST_OFF = 0xac, LIST_OFF = 0x108, L_ITEMS = 0x10, L_SIZE = 0x18, AI_ICON = 0x18, AI_POS = 0x20;
+
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+  var P = 'pointer', V2 = ['float', 'float'], V3 = ['float', 'float', 'float'], C4 = ['float', 'float', 'float', 'float'];
+  var F = {
+    toStr: il2.cls('System.Char').method('ToString', 0).fn(),
+    concat: new NativeFunction(il2.cls('System.String').method('Concat', 2).addr, P, [P, P, P]),
+    alive: nf(0x70664ec, 'bool', [P, P]), getName: nf(0x70666b4, P, [P, P]), setName: nf(0x7066774, 'void', [P, P, P]),
+    inst2: nf(0x7066ea4, P, [P, P, P]), inst1: nf(0x7066d64, P, [P, P]),
+    tr: nf(0x7060ad0, P, [P, P]), go: nf(0x7060b10, P, [P, P]), goTr: nf(0x70626d4, P, [P, P]),
+    child: nf(0x7072008, P, [P, 'int', P]), nChild: nf(0x7071900, 'int', [P, P]), parent: nf(0x706f3fc, P, [P, P]),
+    active: nf(0x7062834, 'void', [P, 'bool', P]), activeH: nf(0x70628c4, 'bool', [P, P]), pos: nf(0x706f694, ['float', 'float', 'float'], [P, P]), goComp: nf(0x7062008, P, [P, P, P]), addComp: nf(0x7062684, P, [P, P, P]),
+    getType: nf(0x75851bc, P, [P, P]), enabled: nf(0x70609d0, 'void', [P, 'bool', P]),
+    aMin: nf(0x706dd50, 'void', [P, V2, P]), aMax: nf(0x706de9c, 'void', [P, V2, P]), pivot: nf(0x706e280, 'void', [P, V2, P]),
+    setSD: nf(0x706e134, 'void', [P, V2, P]), setAP: nf(0x706dfe8, 'void', [P, V2, P]), scale: nf(0x70702f4, 'void', [P, V3, P]),
+    setText: nf(0x6fa02c0, 'void', [P, P, P]), autoSize: nf(0x6fa1818, 'void', [P, 'bool', P]), fontSize: nf(0x6fa15dc, 'void', [P, 'float', P]),
+    wrap: nf(0x6fa1c84, 'void', [P, 'bool', P]), align: nf(0x6fa19f8, 'void', [P, 'int', P]),
+    getFSM: nf(0x6fa04c8, P, [P, P]), setFSM: nf(0x6fa04d0, 'void', [P, P, P]), setColor: nf(0x6fa07a4, 'void', [P, C4, P]),
+    raycast: nf(0x71500a4, 'void', [P, 'bool', P]), maskable: nf(0x7296d34, 'void', [P, 'bool', P]),
+    cgIgnore: nf(0x728971c, 'void', [P, 'bool', P]), cgIgnoreGet: nf(0x72896dc, 'bool', [P, P]), cgAlpha: nf(0x728956c, 'void', [P, 'float', P]),
+    cgAlphaGet: nf(0x728952c, 'float', [P, P]), cgBlocks: nf(0x728968c, 'void', [P, 'bool', P]), cgInter: nf(0x72895fc, 'void', [P, 'bool', P]),
+    matGetColor: nf(0x7034468, C4, [P, P, P]), matSetColor: nf(0x703459c, 'void', [P, P, C4, P]), matSetFloat: nf(0x70384fc, 'void', [P, P, 'float', P]),
+    gcAlloc: nf(0x744ff90, P, [P, P]), gcFree: nf(0x745005c, 'void', [P, P])
+  };
+  function ok(p) { return !!p && !p.isNull(); }
+  function sstr(j) { var o = null; for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = F.toStr(c, NULL); o = o ? F.concat(o, one, NULL) : one; } return o; }
+  function alive(o) { return ok(o) && !!F.alive(o, NULL); }
+  function nm(t) { return il2.readStr(F.getName(t, NULL)) || ''; }
+  function comp(goOrNull, type) { if (!ok(goOrNull)) return null; var c = F.goComp(goOrNull, sstr(type), NULL); return ok(c) ? c : null; }
+  // managed GCHandle: keeps the managed wrapper from being collected/reused while we hold its pointer
+  function hold(o) { return ok(o) ? F.gcAlloc(o, NULL) : null; }
+  function drop(h) { if (!h || h.isNull()) return; try { var cell = Memory.alloc(8); cell.writePointer(h); F.gcFree(cell, NULL); } catch (e) {} }
+
+  var icons = {}, source = null, sourceH = null, CGTYPE = null, logs = 0, fails = 0;
+  function dropEntry(e) { drop(e.hIcon); drop(e.hText); drop(e.hGroup); drop(e.hRow); e.hIcon = e.hText = e.hGroup = e.hRow = null; e.row = null; }
+
+  // a TextMeshPro text from the battle UI to copy: the first under the presenter's panel (names, HP...)
+  function findTMP(root) {
+    var q = [root], seen = 0;
+    while (q.length && seen < 400) {
+      var t = q.shift(); seen++;
+      if (nm(t) !== NAME) { var c = comp(F.go(t, NULL), 'TextMeshProUGUI'); if (c) return { c: c, t: t }; }
+      for (var i = 0, n = F.nChild(t, NULL); i < n; i++) q.push(F.child(t, i, NULL));
+    }
+    return null;
+  }
+  function findSource(p) {
+    if (alive(source)) return source;
+    for (var t = F.tr(p, NULL), d = 0; d < 6 && ok(t); d++, t = F.parent(t, NULL)) {
+      var f = findTMP(t);
+      if (f) { drop(sourceH); source = f.c; sourceH = hold(source); ilog('text to copy: ' + nm(f.t) + ' (under ' + nm(t) + ')'); return source; }
+    }
+    return null;
+  }
+  function cgType(icon) {                                // harvest System.Type of CanvasGroup from a live one (3.10 Route A)
+    if (CGTYPE) return CGTYPE;
+    for (var x = F.tr(icon, NULL), d = 0; d < 24 && ok(x); d++, x = F.parent(x, NULL)) { var g = comp(F.go(x, NULL), 'CanvasGroup'); if (g) { CGTYPE = F.getType(g, NULL); ilog('CanvasGroup type harvested'); return CGTYPE; } }
+    return null;
+  }
+  function makeText(icon) {
+    var it = F.tr(icon, NULL), go = F.inst2(F.go(source, NULL), it, NULL);
+    F.setName(go, sstr(NAME), NULL);
+    var tr = F.goTr(go, NULL), text = comp(go, 'TextMeshProUGUI');
+    var ad = comp(go, 'TextMeshProLocalizeTextAdapter'); if (ad) F.enabled(ad, 0, NULL);
+    F.aMin(tr, [0, 0], NULL); F.aMax(tr, [0, 1], NULL); F.pivot(tr, [0.5, 0.5], NULL);
+    F.setSD(tr, [DIGIT_BOX, 0], NULL); F.setAP(tr, [DIGIT_X, DIGIT_Y], NULL); F.scale(tr, [1, 1, 1], NULL);
+    try { F.autoSize(text, 0, NULL); F.fontSize(text, DIGIT_FONT, NULL); F.wrap(text, 0, NULL); F.align(text, 514, NULL); F.raycast(text, 0, NULL); F.maskable(text, 0, NULL); } catch (e) { if (fails++ < 4) ilog('text setup: ' + e); }
+    var g = null, T = cgType(icon);
+    if (T) try {
+      g = comp(go, 'CanvasGroup'); if (!g) g = F.addComp(go, T, NULL);
+      if (ok(g)) { F.cgIgnore(g, 1, NULL); F.cgAlpha(g, 1, NULL); F.cgBlocks(g, 0, NULL); F.cgInter(g, 0, NULL); } else g = null;
+    } catch (e) { g = null; if (fails++ < 4) ilog('canvas group: ' + e); }
+    F.setText(text, sstr(' '), NULL);
+    F.active(go, 1, NULL);
+    return { text: text, group: g };
+  }
+  // two stroke materials (buff / debuff) shared by every digit, made once from the copied text's material
+  var MATS = {}, MATH = {};
+  function sharedMat(positive) {
+    var k = positive ? 'b' : 'd';
+    if (MATS[k] && alive(MATS[k])) return MATS[k];
+    var m = F.inst1(F.getFSM(source, NULL), NULL), st = positive ? BUFF_STROKE : DEBUFF_STROKE;
+    F.matSetColor(m, sstr('_OutlineColor'), [st[0] / 255, st[1] / 255, st[2] / 255, 1], NULL);
+    F.matSetFloat(m, sstr('_OutlineWidth'), STROKE_WIDTH, NULL); F.matSetFloat(m, sstr('_FaceDilate'), FACE_DILATE, NULL);
+    drop(MATH[k]); MATH[k] = hold(m); MATS[k] = m;
+    ilog('shared ' + (positive ? 'buff' : 'debuff') + ' digit material made');
+    return m;
+  }
+  function setColour(text, positive) { F.setColor(text, RGB, NULL); try { F.setFSM(text, sharedMat(positive), NULL); } catch (e) { if (fails++ < 4) ilog('material: ' + e); } }
+
+  // visibility of a row: the CanvasGroups above it, alphas multiplied up to the first that ignores its parents
+  var rowGroups = {}, visVal = {};
+  function groupsAbove(t) {
+    var k = t.toString(), have = rowGroups[k];
+    if (have && have.every(function (g) { return alive(g); })) return have;
+    var out = [];
+    for (var d = 0, x = t; d < 24 && ok(x); d++, x = F.parent(x, NULL)) { var g = comp(F.go(x, NULL), 'CanvasGroup'); if (g) { out.push(g); if (F.cgIgnoreGet(g, NULL)) break; } }
+    if (have) have.hs.forEach(drop);
+    out.hs = out.map(hold); rowGroups[k] = out;
+    return out;
+  }
+  globalThis.__ffecTimersHide = function () {
+    Object.keys(icons).forEach(function (k) { var e = icons[k]; try { if (e.group && e.alpha !== 0 && alive(e.group)) { F.cgAlpha(e.group, 0, NULL); e.alpha = 0; } } catch (x) {} });
+    rowFrame = {};
+  };
+
+  // rows: an icon shows a digit only while it is in a live presenter's CURRENT _activeIconInfos (re-read from memory
+  // every tick - the game reshuffles its pooled icons between panels on a character hop without always re-running
+  // UpdateIconsActive/Setup, so a list remembered from the last layout went stale: Cloud's countdown on Aerith's icon)
+  // and is active on screen.
+  var pres = {}, live = {}, moveLogs = 0;
+  function entry(ip, pos, pk) {
+    var k = ip.toString(), e = icons[k];
+    if (!e) e = icons[k] = { icon: ip, hIcon: hold(ip), text: null, group: null, row: null, hRow: null, shown: -2, alpha: -1, colour: null };
+    if (e.pk && e.pk !== pk && e.shown >= 0 && moveLogs++ < 20) ilog('icon ' + k.slice(-5) + ' moved panel ' + e.pk.slice(-5) + ' -> ' + pk.slice(-5) + ' while showing ' + e.shown);
+    if (e.row && e.pk !== pk) { drop(e.hRow); e.hRow = null; e.row = null; }       // new row: its fade groups re-found
+    e.positive = pos; e.pk = pk;
+  }
+  function readLists() {
+    live = {};
+    Object.keys(pres).forEach(function (pk) {
+      var r = pres[pk];
+      if (!alive(r.o)) { drop(r.h); delete pres[pk]; return; }
+      var lp = r.o.add(LIST_OFF).readPointer(); if (lp.isNull()) return;
+      var arr = lp.add(L_ITEMS).readPointer(), n = lp.add(L_SIZE).readS32(); if (arr.isNull() || n < 0 || n > 64) return;
+      for (var i = 0; i < n; i++) {
+        var info = arr.add(0x20 + i * 8).readPointer(); if (info.isNull()) continue;
+        var ip = info.add(AI_ICON).readPointer(); if (ip.isNull()) continue;
+        var pos = info.add(AI_POS).readU8() !== 0;
+        live[ip.toString()] = true; entry(ip, pos, pk);
+      }
+    });
+  }
+  // a shown digit's alpha = the fade of the groups above its row; run EVERY frame (character hops fade the row out
+  // between 200 ms ticks - the digit lingered a frame or two). Per-row result cached within the same frame.
+  var frame = 0, rowFrame = {};
+  function applyVis(e) {
+    if (!e.group || !alive(e.group)) return;
+    var a;
+    if (globalThis.__ffecLB) a = 0;
+    else {
+      if (!e.row) { var r = F.parent(F.tr(e.icon, NULL), NULL); if (!ok(r)) return; e.row = r; e.hRow = hold(r); }
+      if (!alive(e.row)) return;
+      var k = e.row.toString();
+      if (rowFrame[k] !== frame) { rowFrame[k] = frame; visVal[k] = groupsAbove(e.row).reduce(function (x, g) { return x * F.cgAlphaGet(g, NULL); }, 1); }
+      a = visVal[k];
+    }
+    if (Math.abs(a - e.alpha) > 0.01) { F.cgAlpha(e.group, a, NULL); e.alpha = a; }
+  }
+  function visPass() {
+    frame++;
+    for (var k in icons) { var e = icons[k]; if (e.text && e.act && e.shown >= 0) try { applyVis(e); } catch (x) {} }
+  }
+  function tick() {
+    if (!ON) {                                             // off: hide what was shown
+      Object.keys(icons).forEach(function (k) { var e = icons[k]; if (e.text && e.shown !== -1 && alive(e.text)) { if (e.act !== false) { F.active(F.go(e.text, NULL), 0, NULL); e.act = false; } e.shown = -1; } });
+      return;
+    }
+    readLists();
+    Object.keys(icons).forEach(function (k) {
+      var e = icons[k];
+      try {
+        if (!alive(e.icon)) { dropEntry(e); delete icons[k]; return; }
+        var listed = !!live[k] && !!F.activeH(F.go(e.icon, NULL), NULL);
+        if (!listed && !e.text) return;
+        var rest = e.icon.add(REST_OFF).readFloat();
+        var digit = (listed && rest > 0 && rest < SHOW_BELOW) ? Math.floor(rest) : -1;
+        if (digit >= 0 && (!e.text || !alive(e.text))) {
+          if (!alive(source)) return;
+          var made = makeText(e.icon);
+          drop(e.hText); drop(e.hGroup);
+          e.text = made.text; e.group = made.group; e.hText = hold(e.text); e.hGroup = hold(e.group); e.shown = -2; e.alpha = -1; e.colour = null; e.act = true;
+          if (logs++ < 3) ilog('timer added to an icon (' + rest.toFixed(1) + ' s left)');
+        }
+        if (!e.text) return;
+        if (digit >= 0 && e.colour !== e.positive) { setColour(e.text, e.positive); e.colour = e.positive; }
+        if (digit !== e.shown) {
+          if (!alive(e.text)) { drop(e.hText); e.text = null; return; }
+          var want = digit >= 0;
+          if (want) F.setText(e.text, sstr(String(digit)), NULL);
+          if (e.act !== want) { F.active(F.go(e.text, NULL), want ? 1 : 0, NULL); e.act = want; }
+          e.shown = digit;
+        }
+        if (digit >= 0) applyVis(e);
+      } catch (err) { if (fails++ < 8) ilog('tick: ' + err); dropEntry(e); delete icons[k]; }
+    });
+  }
+  var pendingRows = {};
+  function readPending() {
+    var ks = Object.keys(pendingRows); if (!ks.length) return;
+    var rows = pendingRows; pendingRows = {};
+    ks.forEach(function (k) {
+      var r = rows[k];
+      try { if (alive(r.o)) { findSource(r.o); if (!pres[k]) { pres[k] = r; return; } } } catch (e) { if (fails++ < 8) ilog('track: ' + e); }
+      drop(r.h);
+    });
+  }
+  [0xfb3404, 0xfaefdc].forEach(function (rva) {          // UpdateIconsActive / Setup(ICharacter)
+    HOOK.attach(base.add(rva), { onEnter: function (a) { this.p = a[0]; }, onLeave: function () {
+      if (!ON) return;
+      var k = this.p.toString(); if (!pendingRows[k]) try { pendingRows[k] = { o: this.p, h: hold(this.p) }; } catch (e) { if (fails++ < 8) ilog('mark: ' + e); }
+    } });
+  });
+  var lastTick = 0, offShown = true;
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {      // main-thread pump (CanvasUpdateRegistry.PerformUpdate)
+    if (ON) try { visPass(); } catch (e) {}
+    var now = Date.now(); if (now - lastTick < TICK_MS) return; lastTick = now;
+    var any = false; for (var k in pres) { any = true; break; } if (!any) for (var k2 in pendingRows) { any = true; break; }
+    if (!any || (!ON && offShown)) return; offShown = !ON;
+    try { readPending(); } catch (e) { if (fails++ < 8) ilog('rows: ' + e); }
+    try { tick(); } catch (e) { if (fails++ < 8) ilog('tick: ' + e); }
+  } });
+  ilog('ready (on=' + ON + ')');
+})();
+
+/* ffec-atbeven (iOS port of the Android/Reunion mod, ffec-mods.js ~4938-5170): extra max ATB (memoria etc.) gets
+ * segments as wide as the normal ones. The game draws the base 7 in AtbGaugePresenter and bolts the extras on as a
+ * separate AddAtbGaugePresenter squeezed to about half width. After the game's own AdjustSizeAndPosition / Setup this
+ * splits the same total width evenly: gauge root + add-on gauge resized, segment lines and max-ATB glows moved. Fills
+ * are the game's (sliders stretch with their rects). No segment-filled flash; all extras shown (no cap: sub-weapons give
+ * up to 14). Watches only (attach onLeave) - never replaces a game method (Android crash lesson). Bars are marked and
+ * laid out once per frame from the CanvasUpdateRegistry.PerformUpdate pump (before drawing). Switch "atbeven" (on unless
+ * false); applied when a bar is built, so a change takes effect from the next fight. Offsets from ffec-namemap.json. */
+(function atbeven() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(atbeven, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base;
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-atbeven.log';
+  var nlog = 0;
+  function alog(s) { if (nlog++ > 200) return; try { send('[atb] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  function flag(k, d) { try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); return j[k] !== undefined ? j[k] !== false : d; } catch (e) { return d; } }
+  var ON = flag('atbeven', true);
+  var prevOnFlag = globalThis.ffecOnFlag;
+  globalThis.ffecOnFlag = function (k, v) { if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {} if (k === 'atbeven' && v !== ON) { ON = v; alog('atbeven -> ' + v + ' (from the next fight)'); } };
+
+  // AtbGaugePresenter (M) / AddAtbGaugePresenter (A) field offsets (iOS map)
+  var M = { self: 0x18, slider: 0x58, unitW: 0x60, unitPosX: 0x68, frames: 0x88, root: 0x90, add: 0xa0, loopFx: 0xa8, maxFx: 0xb0, cupY: 0xbc };
+  var A = { self: 0x18, skillFx: 0x40, slider: 0x60, unitPosX: 0x68, unitFxPosX: 0x70, unitW: 0x78, frames: 0x90, cupY: 0xac };
+  var M_KLASS = null;
+  try { M_KLASS = base.add(0xc2924e8).readPointer().add(15490 * 8).readPointer(); } catch (e) {}
+  // CAP: Android capped extras at 3 (10 total, the game's max then); sub-weapons now give up to 14 -> no cap
+  var BARS = { 'pfb_ui_battle_gauge_atb': 1, 'pfb_ui_battle_gauge_atb_friend': 1 }, CAP = Infinity;
+
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+  var P = 'pointer', V2 = ['float', 'float'], V3 = ['float', 'float', 'float'], R4 = ['float', 'float', 'float', 'float'];
+  var F = {
+    alive: nf(0x70664ec, 'bool', [P, P]), getName: nf(0x70666b4, P, [P, P]), go: nf(0x7060b10, P, [P, P]),
+    activeSelf: nf(0x7062884, 'bool', [P, P]), parent: nf(0x706f3fc, P, [P, P]),
+    getSD: nf(0x706e08c, V2, [P, P]), setSD: nf(0x706e134, 'void', [P, V2, P]),
+    getAP: nf(0x706df40, V2, [P, P]), setAP: nf(0x706dfe8, 'void', [P, V2, P]),
+    pivot: nf(0x706e1d8, V2, [P, P]), rect: nf(0x706dbfc, R4, [P, P]), pos: nf(0x706f694, V3, [P, P]), lossy: nf(0x7071c24, V3, [P, P]),
+    slGet: nf(0x72a3914, 'float', [P, P]), slSet: nf(0x72a39c4, 'void', [P, 'float', P]), slFill: nf(0x72a2fa0, P, [P, P])
+  };
+  function ok(p) { return !!p && !p.isNull(); }
+  function alive(o) { return ok(o) && !!F.alive(o, NULL); }
+  function nm(t) { var s = F.getName(t, NULL); if (!ok(s)) return ''; var n = s.add(0x10).readS32(); return n > 0 && n < 256 ? s.add(0x14).readUtf16String(n) : ''; }
+  function act(t) { return !!F.activeSelf(F.go(t, NULL), NULL); }
+  function rp(o, off) { return o.add(off).readPointer(); }
+  function arr(a) { if (!ok(a)) return []; var n = a.add(0x18).readU32(), o = []; for (var i = 0; i < n && i < 64; i++) o.push(a.add(0x20 + i * 8).readPointer()); return o; }
+  function farr(a) { if (!ok(a)) return []; var n = a.add(0x18).readU32(), o = []; for (var i = 0; i < n && i < 64; i++) o.push(a.add(0x20 + i * 4).readFloat()); return o; }
+  function fset(a, i, v) { a.add(0x20 + i * 4).writeFloat(v); }
+  function getx(t, g) { return g(t, NULL)[0]; }
+  function setx(t, g, s, x) { var v = g(t, NULL); s(t, [x, v[1]], NULL); }
+
+  var mine = {}, origArr = {}, fails = 0, logs = 0;
+  function baseline(t, g, tag) { var k = t.toString() + tag, cur = getx(t, g), m = mine[k]; return (m && Math.abs(cur - m.wrote) < 0.01) ? m.orig : cur; }
+  function put(t, g, s, tag, orig, x) { setx(t, g, s, x); mine[t.toString() + tag] = { orig: orig, wrote: x }; }
+  function parentIs(t, p) { try { return F.parent(t, NULL).equals(p); } catch (e) { return false; } }
+  function orig(owner, off, isArr) {                    // the game's array / float before we rewrote it, per presenter
+    var key = owner.toString() + ':' + off;
+    if (!origArr[key]) origArr[key] = isArr ? { a: farr(rp(owner, off)) } : { n: owner.add(off).readFloat() };
+    return origArr[key];
+  }
+  function wx(t) { var rc = F.rect(t, NULL), p = F.pos(t, NULL)[0], sc = F.lossy(t, NULL)[0], l = p + rc[0] * sc; return { l: l, r: l + rc[2] * sc, s: sc }; }
+
+  function fix(m) {
+    var self = rp(m, M.self); if (!alive(self) || !BARS[nm(self)]) return;
+    // no segment-filled flash: its width is (cost - before) * _gaugeOneUnitWidth; its y parked off screen
+    m.add(M.unitW).writeFloat(0); m.add(M.cupY).writeFloat(-10000);
+    var add = rp(m, M.add); if (!alive(add)) return;
+    add.add(A.unitW).writeFloat(0); add.add(A.cupY).writeFloat(-10000);
+    var aself = rp(add, A.self);
+    if (!act(aself)) {                                   // no extra ATB now: give back the game's tables if we changed them
+      var kp = origArr[m.toString() + ':' + M.unitPosX];
+      if (kp) { var pa = rp(m, M.unitPosX); for (var q = 0; q < kp.a.length; q++) fset(pa, q, kp.a[q]); }
+      return;
+    }
+    var root = rp(m, M.root), fr = arr(rp(m, M.frames)), afr = arr(rp(add, A.frames));
+    var nb = 1, extra = 1, i;
+    for (i = 0; i < fr.length; i++) if (act(fr[i])) nb++;
+    for (i = 0; i < afr.length; i++) if (act(afr[i])) extra++;
+    var rootW = baseline(root, F.getSD, 'w'), addW = baseline(aself, F.getSD, 'w'), rootX = getx(root, F.getAP);
+    if (!(rootW > 0 && addW > 0)) return;
+    // add-on gauge: lead-in L under the base gauge's end cap + tail T after the last segment keep their size
+    var upx = orig(add, A.unitPosX, true).a, unitSum = 0;
+    for (i = 1; i <= extra && i < upx.length; i++) unitSum += upx[i];
+    var f0 = afr[0], f0w = getx(f0, F.getSD), f0p = getx(f0, F.pivot);
+    var L = extra > 1 && upx.length > 1 ? baseline(f0, F.getAP, 'x') + f0w * (0.5 - f0p) - upx[1] : 0;
+    var T = addW - L - unitSum;
+    if (!(L >= 0 && L < addW / 2 && T >= -2 && T < addW / 4)) { L = 0; T = 0; }
+    var mfa = wx(F.parent(F.slFill(rp(m, M.slider), NULL), NULL));
+    var afaT = F.parent(F.slFill(rp(add, A.slider), NULL), NULL), afa = wx(afaT), aw = wx(aself), sc = mfa.s;
+    if (!(sc > 0)) return;
+    var u = (afa.r - mfa.l) / sc / (nb + extra);
+    var rootCur = getx(root, F.getSD), addCur = getx(aself, F.getSD);
+    var newRoot = rootCur + (nb * u - (mfa.r - mfa.l) / sc);
+    var a1 = mfa.l + nb * u * sc, newAdd = addCur + (afa.l - a1) / sc, Fo = (afa.l - aw.l) / sc;
+    if (Fo < 0 && Fo > -1) Fo = 0;
+    if (!(u > 0 && newRoot > 0 && newAdd > Fo && Fo >= 0 && Fo < newAdd / 2)) { if (fails++ < 8) alog('layout out of range: u ' + u + ' root ' + newRoot + ' add ' + newAdd + ' F ' + Fo); return; }
+    var k = newRoot / rootW;
+    put(root, F.getSD, F.setSD, 'w', rootW, newRoot);
+    put(aself, F.getSD, F.setSD, 'w', addW, newAdd);
+    try { var sep = rp(add, A.skillFx); if (alive(sep)) { var sv = F.getAP(sep, NULL); if (sv[1] > -9000) F.setAP(sep, [sv[0], -10000], NULL); } } catch (e) { if (fails++ < 8) alog('skill layer hide: ' + e); }
+    function move(list, kk, wide) {
+      list.forEach(function (t) {
+        var x = baseline(t, F.getAP, 'x'), o = parentIs(t, root) ? 0 : rootX;
+        put(t, F.getAP, F.setAP, 'x', x, o + (x - o) * kk);
+        if (wide) { var w0 = baseline(t, F.getSD, 'w'); put(t, F.getSD, F.setSD, 'w', w0, w0 * kk); }
+      });
+    }
+    move(fr, k, false); move(arr(rp(m, M.loopFx)), k, true); move(arr(rp(m, M.maxFx)), k, true);
+    function scaleArr(owner, off, kk, from) { var o = orig(owner, off, true).a, a = rp(owner, off); for (var q = 0; q < o.length; q++) fset(a, q, q < from ? o[q] : o[q] * kk); }
+    var r = u / ((addW - L - T) / extra);
+    scaleArr(m, M.unitPosX, k, 0); m.add(M.unitW).writeFloat(0);
+    scaleArr(add, A.unitFxPosX, r, 1); add.add(A.unitW).writeFloat(0);
+    afr.forEach(function (t, j) { var w = getx(t, F.getSD), pv = getx(t, F.pivot); put(t, F.getAP, F.setAP, 'x', baseline(t, F.getAP, 'x'), Fo + (j + 1) * u - w * (0.5 - pv)); });
+    if (logs < 12) { var a2 = wx(afaT), m2 = wx(F.parent(F.slFill(rp(m, M.slider), NULL), NULL)); alog('  fill areas: base ends ' + m2.r.toFixed(2) + ', extra starts ' + a2.l.toFixed(2) + ' (was ' + mfa.r.toFixed(2) + ' / ' + afa.l.toFixed(2) + '), unit ' + u.toFixed(1) + ', F ' + Fo.toFixed(1)); }
+    if (logs++ < 12) alog(nm(self) + ': base ' + nb + ' + extra ' + extra + ' (of ' + afr.length + ' add-on lines; lead ' + L.toFixed(1) + ', tail ' + T.toFixed(1) + '), segments ' + (rootW / nb).toFixed(1) + ' / ' + ((addW - L - T) / extra).toFixed(1) + ' -> ' + u.toFixed(1));
+  }
+
+  // 10 is the cap: the add-on gauge never shows more than 3 on top of the base 7
+  var realMax = {}, capLogs = 0;
+  HOOK.attach(base.add(0xf9e358), { onEnter: function (a) {                 // AddAtbGaugePresenter.Refresh(int)
+    if (!ON) return; var n = a[1].toInt32(); realMax[a[0].toString()] = n;
+    if (n > CAP) { a[1] = ptr(CAP); if (capLogs++ < 6) alog('cap: add-on gauge ' + n + ' -> ' + CAP); }
+  } });
+  HOOK.attach(base.add(0xf9e5ec), { onEnter: function (a) {                 // PlayChargeCost(int,int,int,float,bool,float)
+    if (!ON || a[3].toInt32() <= CAP) return; for (var q = 1; q <= 3; q++) if (a[q].toInt32() > CAP) a[q] = ptr(CAP);
+  } });
+  function rescale(addP) {                               // add-on slider = cost / real max -> rescaled to the 3 shown
+    if (!ok(addP)) return; var rm = realMax[addP.toString()]; if (!(rm > CAP)) return;
+    var sl = rp(addP, A.slider); if (!ok(sl)) return;
+    F.slSet(sl, Math.min(1, F.slGet(sl, NULL) * rm / CAP), NULL);
+  }
+  HOOK.attach(base.add(0xf9e5c4), { onEnter: function (a) { this.p = a[0]; },  // UpdateSlider(float,float)
+    onLeave: function () { if (ON) try { rescale(this.p); } catch (e) { if (fails++ < 8) alog('slider rescale: ' + e); } } });
+  var O_THIS = 0x18, thisOk = 0;                         // <>c__DisplayClass0_0.<>4__this (between atbChargeModel@0x10 and isActiveAddGauge@0x20)
+  HOOK.attach(base.add(0xf9fb34), { onEnter: function (a) { this.d = a[0]; },  // AtbGaugePresenter.<>c__DisplayClass0_0.<Setup>b__0
+    onLeave: function () {
+      if (!ON) return;
+      try {
+        var pr = this.d.add(O_THIS).readPointer(); if (!ok(pr)) return;
+        if (M_KLASS && !pr.readPointer().equals(M_KLASS)) { if (thisOk++ === 0) alog('b__0: <>4__this at 0x18 is not an AtbGaugePresenter - lambda not used'); return; }
+        rescale(rp(pr, M.add));
+      } catch (e) { if (fails++ < 8) alog('slider rescale (b__0): ' + e); }
+    } });
+
+  // bars sized/set up several times in a frame are marked, laid out once before drawing (PerformUpdate pump)
+  var dirty = {};
+  [0xf9f598, 0xf9ec08].forEach(function (rva, i) {                                 // AdjustSizeAndPosition(float,int,int) / Setup(ICharacter)
+    HOOK.attach(base.add(rva), {
+      onEnter: function (a) { this.p = a[0]; if (i === 0 && ON && a[2].toInt32() > CAP) a[2] = ptr(CAP); },
+      onLeave: function () { if (ON) dirty[this.p.toString()] = this.p; }
+    });
+  });
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {
+    var ks = Object.keys(dirty); if (!ks.length) return;
+    var d = dirty; dirty = {};
+    ks.forEach(function (k) { try { if (alive(d[k])) fix(d[k]); } catch (e) { if (fails++ < 8) alog('fix: ' + (e.stack || e)); } });
+  } });
+  alog('ready (on=' + ON + ')');
+})();
+
+/* ffec-max-damage (iOS port of the Android/Reunion mod, ffec-mods.js ~6047-6200, steps 1-5): the Max Damage Challenge
+ * (and other solo fights the game sends to a battle server) fought on the device. Our servers have no battle server:
+ * the game asks for a solo room, the server refuses, the game shows "Under maintenance". So:
+ *  1. SoloPartySelectScreenParameter.Create(IDamageChallengeBattleInfo): <UsesBattleServer> (+0x9c) -> false
+ *  2. SoloPartySelectScreenPresenter.ConnectBattleServerAsync(ct, battleType, partyId, stamina, targetId): not run - a
+ *     finished UniTask (null source) handed back
+ *  3. BattleSceneBehaviour.OnBeginExecute: NextSetupParameter (static) isMulti (+0x40) / usesBattleServer (+0x42) -> false
+ *  4. BattleSystem.Setup: withLogic 1, isMulti 0, usesBattleServer 0 (the fight's logic runs here)
+ *  5. the fight's total damage (TotalDamageScoreModel) goes to the server in the end request's battle id:
+ *     id + (score << 20), which the private servers decode.
+ * The battle-server certificate / co-op parts of the Android file (6-10) are not ported. Switch "maxdamage" (on unless
+ * false), live. Assembled BEFORE ffec-turbo-logic.js so its Setup hook (step 4) runs before turbo's solo check. */
+(function maxdamage() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(maxdamage, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base;
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-maxdamage.log';
+  var nlog = 0;
+  function dlog(s) { if (nlog++ > 200) return; try { send('[max-damage] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  function flag(k, d) { try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); return j[k] !== undefined ? j[k] !== false : d; } catch (e) { return d; } }
+  var ON = flag('maxdamage', true);
+  var prevOnFlag = globalThis.ffecOnFlag;
+  globalThis.ffecOnFlag = function (k, v) { if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {} if (k === 'maxdamage' && v !== ON) { ON = v; dlog('maxdamage -> ' + v); } };
+  var A = globalThis.HOOK || Interceptor;
+  var SHIFT = 20, DC_TYPE = 15;
+  var O = { partyUbs: 0x9c, multi: 0x40, ubs: 0x42, dcId: 0x110, reqId: 0x18, staticFields: 0xb8 };
+  var BSB_IDX = 16105;
+  var dcLocal = false, dcFight = false, srvSolo = false, total = 0;
+
+  // NextSetupParameter: BattleSceneBehaviour's static field 0 (klass->static_fields @0xb8)
+  function param() {
+    try {
+      var k = base.add(0xc2924e8).readPointer().add(BSB_IDX * 8).readPointer(); if (k.isNull()) return null;
+      var sf = k.add(O.staticFields).readPointer(); if (sf.isNull()) return null;
+      var p = sf.readPointer(); return p.isNull() ? null : p;
+    } catch (e) { return null; }
+  }
+  function dcId(p) { if (!p) return 0; try { var v = p.add(O.dcId).readS64().toNumber(); return v >= 1 && v <= 1e5 ? v : 0; } catch (e) { return 0; } }
+
+  // 1. the party screen's parameter for a Max Damage fight
+  A.attach(base.add(0x1dd2bd8), { onLeave: function (r) {
+    if (r.isNull() || !ON) return;
+    try { r.add(O.partyUbs).writeU8(0); dlog('Max Damage party screen: UsesBattleServer -> false'); } catch (e) { dlog('! party: ' + e); }
+  } });
+
+  // 2. the battle server connection: not made, a finished task returned (UniTask {source, token}: x0/x1)
+  var cbAddr = base.add(0x1db783c), RET = ['pointer', 'pointer'], ARGS = ['pointer', 'pointer', 'int', 'int64', 'int', 'int64', 'pointer'];
+  var cbOrig = new NativeFunction(cbAddr, RET, ARGS);
+  A.replace(cbAddr, new NativeCallback(function (self, ct, type, party, stamina, target, mi) {
+    if (ON) {
+      dcLocal = true; srvSolo = type !== DC_TYPE;
+      dlog('battle server skipped (type ' + type + ', target ' + target + '): fought on the device');
+      return [NULL, NULL];
+    }
+    return cbOrig(self, ct, type, party, stamina, target, mi);
+  }, RET, ARGS));
+
+  // 3. the battle scene's setup parameter
+  A.attach(base.add(0x10d9410), { onEnter: function () {                                                   // BattleSceneBehaviour.OnBeginExecute
+    try {
+      var p = param(); if (!p || !ON) return;
+      var was = 'isMulti=' + p.add(O.multi).readU8() + ' usesBattleServer=' + p.add(O.ubs).readU8(), id = dcId(p);
+      if (!id) {
+        if (srvSolo) { p.add(O.multi).writeU8(0); p.add(O.ubs).writeU8(0); srvSolo = false; dlog('scene for a battle-server solo fight (' + was + ') -> both off'); }
+        return;
+      }
+      p.add(O.multi).writeU8(0); p.add(O.ubs).writeU8(0);
+      dcLocal = true; dcFight = true; total = 0;
+      dlog('scene for Max Damage battle ' + id + ' (' + was + ') -> both off');
+    } catch (e) { dlog('! scene: ' + e); }
+  } });
+
+  // 4. the fight's logic on the device: BattleSystem.Setup(withLogic, isMulti, usesBattleServer, ...)
+  A.attach(base.add(0xf0a58c), { onEnter: function (a) {
+    globalThis.ffecLocalFight = null;
+    if (!ON) return;
+    if (!dcLocal) {
+      var id = dcId(param()); if (!id) return;
+      dcFight = true; total = 0; dlog('Setup for Max Damage battle ' + id + ' without a fresh start (Retry)');
+    }
+    dcLocal = false;
+    a[1] = ptr(1); a[2] = ptr(0); a[3] = ptr(0);
+    globalThis.ffecLocalFight = a[0];                 // this fight runs on the device: the skips count it as solo
+    dlog('BattleSystem.Setup -> withLogic=1 isMulti=0 usesBattleServer=0');
+  } });
+
+  // 5. the score: highest total seen in the fight, sent in the end request's id
+  var readT = new NativeFunction(base.add(0xe70004), 'int', ['pointer', 'pointer']), firstAdd = true;
+  A.attach(base.add(0xe70604), { onEnter: function (a) { this.s = a[0]; }, onLeave: function () {         // TotalDamageScoreModel.AddTotalDamage
+    if (!dcFight) return;
+    try { var v = readT(this.s, NULL); if (v > total) total = v; } catch (e) {}
+    if (firstAdd) { firstAdd = false; dlog('AddTotalDamage in a Max Damage fight: total ' + total); }
+  } });
+  [['CalculateSize', 0x2bf16f0], ['WriteTo', 0x2bf1668]].forEach(function (x) {                             // PostPvtDamageChallengeBattleEndRequest
+    A.attach(base.add(x[1]), { onEnter: function (a) {
+      if (!dcFight) return;
+      var f = a[0].add(O.reqId), id = f.readS64();
+      dcFight = false;
+      if (id.compare(int64(0)) <= 0 || id.compare(int64(1 << SHIFT)) >= 0) { dlog('end request id ' + id + ' out of range: score not attached'); return; }
+      if (total <= 0) { dlog('end request for battle ' + id + ': no total damage seen, sent as is'); return; }
+      var sent = id.add(int64(total).shl(SHIFT));
+      f.writeS64(sent);
+      dlog('damage challenge end: battle ' + id + ' score ' + total + ' -> id ' + sent + ' (' + x[0] + ')');
+    } });
+  });
+  dlog('ready (on=' + ON + ')');
+})();
+
+/* ffec-battle-turbo (iOS port of the Android/Reunion mod, ffec-mods.js ~5563): battle speed x1-x3 on top of the game's
+ * own speed setting, from the Mods tab's slider ("turbo" in ffec-features.json; 1 = off, 0.25 steps).
+ * Command.Battle.BattleSystem.ApplyBattleSpeedIndex: each time the game applies its speed setting, the speed table
+ * SettingData.timeScaleSetting.timeScales above index 0 (x1, kept) is multiplied - the game's own speed button still
+ * works and turbo stacks on it. Only in a fight the device simulates itself (globalThis.ffecRealSolo, defined here and
+ * shared with the skip mods): co-op and server-run fights stay as the game sets them. Applies from the next fight (or
+ * the next press of the game's speed button). Both SettingData.Instance and the fight's OverrideSetting are scaled. */
+(function turbo() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(turbo, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base;
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-turbo.log';
+  var nlog = 0;
+  function tlog(s) { if (nlog++ > 200) return; try { send('[turbo] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  var MAX = 3;
+  function norm(t) { t = Number(t); if (!(t >= 1)) return 1; return Math.min(MAX, Math.round(t * 4) / 4); }
+  var MULT = 1; try { MULT = norm(JSON.parse(File.readAllText(FF).replace(/^﻿/, '')).turbo); } catch (e) {}
+  var prevOnFlag = globalThis.ffecOnFlag;
+  globalThis.ffecOnFlag = function (k, v) { if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {} if (k === 'turbo') { var m = norm(v); if (m !== MULT) { MULT = m; tlog('turbo -> x' + m + ' (from the next fight / speed press)'); } } };
+
+  // ---- real solo (shared): BattleSystem.Setup(13 args) a[2] = multiplayer flag; mode @0x110 (0 = solo), battle id @0x140
+  var O_MODE = 0x110, O_RES = 0x140, O_OVERRIDE = 0x118;
+  var curBs = null, curMulti = false, lastKey = -1;
+  var CONVERTED = {}; [11, 12, 13, 14, 15, 16, 17].forEach(function (x) { CONVERTED[x] = 1; });   // Reunion's converted battles
+  function realSolo() {
+    if (curMulti || !curBs) return false;
+    var m = 0, r = 0; try { m = curBs.add(O_MODE).readU32(); r = curBs.add(O_RES).readS64().toNumber(); } catch (e) {}
+    // a fight Fight on the phone moved onto the device (Max Damage etc.) counts as solo too: its logic runs here
+    if (globalThis.ffecLocalFight && curBs.equals(globalThis.ffecLocalFight)) { if (lastKey !== -2) { lastKey = -2; tlog('battle mode ' + m + ', battle ' + r + ' - on the device (Fight on the phone) -> real solo'); } return true; }
+    var conv = !!CONVERTED[r], key = m * 2 + (conv ? 1 : 0);
+    if (key !== lastKey) { lastKey = key; tlog('battle mode ' + m + ', battle ' + r + (conv ? ' (converted)' : '') + ' -> ' + (m === 0 && !conv ? 'real solo' : 'not solo')); }
+    return m === 0 && !conv;
+  }
+  if (typeof globalThis.ffecRealSolo !== 'function') globalThis.ffecRealSolo = realSolo;
+  HOOK.attach(base.add(0xf0a58c), { onEnter: function (a) {                    // BattleSystem.Setup(bool, bool, bool, ...)
+    try { curBs = a[0]; curMulti = (a[2].toUInt32() & 255) !== 0; } catch (e) { tlog('! Setup: ' + e); }
+  } });
+
+  // ---- the speed table
+  var getInstance = new NativeFunction(base.add(0xdb2eb8), 'pointer', ['pointer']);   // SettingData.get_Instance (static)
+  var orig = {}, last = {};
+  function scale(sd, tag, m) {
+    if (!sd || sd.isNull()) return;
+    var ts = sd.add(0xa8).readPointer(); if (ts.isNull()) return;                      // timeScaleSetting
+    var arr = ts.add(0x10).readPointer(); if (arr.isNull()) return;                    // float[] timeScales
+    var n = arr.add(0x18).readU32(); if (n < 1 || n > 16) return;
+    var k = arr.toString();
+    if (!orig[k]) { orig[k] = []; for (var i = 0; i < n; i++) orig[k].push(arr.add(0x20 + i * 4).readFloat()); tlog(tag + ' battle speeds [' + orig[k].map(function (v) { return v.toFixed(2); }).join(', ') + ']'); }
+    var o = orig[k];
+    for (var j = 1; j < o.length; j++) arr.add(0x20 + j * 4).writeFloat(o[j] * m);
+    if (last[k] !== m) { last[k] = m; tlog(tag + ' x' + m + ' -> [' + o.map(function (v, q) { return (q ? v * m : v).toFixed(2); }).join(', ') + ']'); }
+  }
+  HOOK.attach(base.add(0xf139f8), { onEnter: function (a) {                    // BattleSystem.ApplyBattleSpeedIndex()
+    try {
+      var bs = a[0]; if (!curBs || !bs.equals(curBs)) { curBs = bs; }
+      var m = realSolo() ? MULT : 1;
+      scale(getInstance(NULL), 'Instance', m);
+      try { scale(bs.add(O_OVERRIDE).readPointer(), 'Override', m); } catch (e) {}
+    } catch (e) { tlog('! ' + e); }
+  } });
+  tlog('ready (turbo x' + MULT + ')');
+})();
+
+/* ffec-lbskip (iOS port of the Android mod, ffec-mods.js ~5171-5560): Limit Break / Enemy Skill skip. Solo fights only
+ * (globalThis.ffecRealSolo, from ffec-turbo-logic.js).
+ *  - While a limit break or a boss skill plays, the game's own cutscene skip button (CutsceneSkipperPresenter) is shown.
+ *  - Tapping it races the animation at FAST x (Time.timeScale) to its end - every frame of the fight's logic still runs,
+ *    damage is applied exactly as the game does (these are real-time animations, not movies; the game's own "ignore"
+ *    skip never ended one in the Android tests).
+ *  - The last burst of damage numbers seen while racing (final hit + running total / each party member a boss hit) is
+ *    drawn again at normal speed afterwards - display only (DamageLabelManager.PlayDamageLabel, replayed). A limit
+ *    break's numbers are pinned where the game last drew a number on the boss.
+ *  - A skipped limit break's sound sources (CriSEAudioSource) are faded out when it ends (CRI runs on its own clock).
+ * Switches "lbskip" / "bossskip" (on unless false), live. iOS specifics: everything managed that is kept past a call is
+ * held by a GCHandle; delayed work runs on the main thread from the CanvasUpdateRegistry.PerformUpdate pump; Apple arm64
+ * packs stack arguments (PlayDamageLabel: chainType @sp+0, isAdditionalFixDamage @sp+4). */
+(function lbskip() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(lbskip, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base;
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-lbskip.log';
+  var nlog = 0;
+  function wlog(s) { if (nlog++ > 300) return; try { send('[lbskip] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  function flag(k, d) { try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); return j[k] !== undefined ? j[k] !== false : d; } catch (e) { return d; } }
+  var LBON = flag('lbskip', true), BOSSON = flag('bossskip', true);
+  var prevOnFlag = globalThis.ffecOnFlag;
+  globalThis.ffecOnFlag = function (k, v) {
+    if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {}
+    if (k === 'lbskip' && v !== LBON) { LBON = v; wlog('lbskip -> ' + v); }
+    if (k === 'bossskip' && v !== BOSSON) { BOSSON = v; wlog('bossskip -> ' + v); }
+  };
+  var FAST = 6, TOTAL_DY = 90, BURST_MS = 40, REPLAY_DELAY_MS = 300, SND_FADE_S = 0.15;
+
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+  var P = 'pointer', V2 = ['float', 'float'], V3 = ['float', 'float', 'float'];
+  var F = {
+    getTS: nf(0x706cf78, 'float', [P]), setTS: nf(0x706cfac, 'void', ['float', P]),
+    skBegin: nf(0xfbb4e8, 'void', [P, P]), skEnd: nf(0xfbb4f8, 'void', [P, P]), skShow: nf(0xfbb86c, 'void', [P, P, P]),
+    pdl: nf(0xf52244, 'void', [P, P, P, 'int', P, 'bool', 'int', 'int', 'int', V3, V3, 'bool', P]),
+    tracerEnable: nf(0x1830300, 'void', [P, 'bool', P]), sndStop: nf(0x150ca90, 'void', [P, 'float', P]),
+    tr: nf(0x7060ad0, P, [P, P]), go: nf(0x7060b10, P, [P, P]), getName: nf(0x70666b4, P, [P, P]), alive: nf(0x70664ec, 'bool', [P, P]),
+    getAP: nf(0x706df40, V2, [P, P]), setAP: nf(0x706dfe8, 'void', [P, V2, P]),
+    gcAlloc: nf(0x744ff90, P, [P, P]), gcFree: nf(0x745005c, 'void', [P, P])
+  };
+  function ok(p) { return !!p && !p.isNull(); }
+  function alive(o) { return ok(o) && !!F.alive(o, NULL); }
+  function hold(o) { return ok(o) ? F.gcAlloc(o, NULL) : null; }
+  function drop(h) { if (!h || h.isNull()) return; try { var c = Memory.alloc(8); c.writePointer(h); F.gcFree(c, NULL); } catch (e) {} }
+  function rs(p) { try { if (!ok(p)) return ''; var n = p.add(0x10).readS32(); return n > 0 && n < 256 ? p.add(0x14).readUtf16String(n) : ''; } catch (e) { return ''; } }
+  function getTS() { return F.getTS(NULL); }
+  function setTS(v) { F.setTS(v, NULL); }
+
+  // ---- main-thread work queue (run from the per-frame pump)
+  var q = [];
+  function later(ms, fn) { q.push({ at: Date.now() + ms, fn: fn }); }
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {
+    if (!q.length) return;
+    var now = Date.now(), due = q.filter(function (x) { return x.at <= now; }); if (!due.length) return;
+    q = q.filter(function (x) { return x.at > now; });
+    due.forEach(function (x) { try { x.fn(); } catch (e) { wlog('! later: ' + e); } });
+  } });
+
+  function realSolo() { try { return typeof globalThis.ffecRealSolo === 'function' && globalThis.ffecRealSolo(); } catch (e) { return false; } }
+  function lbMode() { return realSolo() && LBON ? 'skip' : null; }
+  function bossMode() { return realSolo() && BOSSON ? 'skip' : null; }
+
+  // ---- the game's skip button
+  var skipper = null, shown = false;
+  HOOK.attach(base.add(0xfbb548), { onEnter: function (a) { skipper = a[0]; } });                 // CutsceneSkipperPresenter.Awake
+  HOOK.attach(base.add(0xfbb6bc), { onEnter: function (a) { if (skipper && a[0].equals(skipper)) { skipper = null; shown = false; } } });
+  function showBtn(on) {
+    if (!skipper || shown === on) return;
+    try {
+      (on ? F.skBegin : F.skEnd)(skipper, NULL); shown = on;
+      if (on) { skipper.add(0x30).writeFloat(600); F.skShow(skipper, NULL, NULL); }   // _skipButtonDisplaySec; <Awake>b__14_0(CancellationToken.None)
+    } catch (e) { wlog('! skipper ' + (on ? 'Begin' : 'End') + ': ' + e); }
+  }
+
+  var live = {}, nLive = 0, boss = {}, nBoss = 0, baseTS = 1, pressed = null;
+  function activeMode() { return nLive > 0 ? lbMode() : nBoss > 0 ? bossMode() : null; }
+  function apply(why) {
+    var want = baseTS;
+    if ((nLive > 0 || nBoss > 0) && pressed) want = baseTS * FAST;
+    if (Math.abs(getTS() - want) > 0.001) { setTS(want); wlog('speed ' + want + ' (' + why + ')'); }
+  }
+  function reset() { pressed = null; }
+  function idle() { if (nLive === 0 && nBoss === 0) { reset(); showBtn(false); } }
+  function startOne(why) {
+    clearRecs();
+    if (nLive + nBoss === 1) { baseTS = getTS(); if (baseTS > 1.01 && !pressed) baseTS = 1; }
+    reset(); apply(why);
+  }
+
+  // ---- damage numbers seen while racing -> the last burst drawn again afterwards
+  var recs = [], replaying = false, replayGen = 0;
+  function clearRecs() { recs.forEach(function (r) { r.h.forEach(drop); }); recs = []; }
+  function fr(c, n) { try { var v = c['s' + n]; if (typeof v === 'number') return v; } catch (e) {} try { return new Float32Array(c['q' + n])[0]; } catch (e) {} return 0; }
+  var stackLog = 0;
+  HOOK.attach(base.add(0xf52244), { onEnter: function (a) {                                         // DamageLabelManager.PlayDamageLabel
+    if (replaying || !pressed || (nLive === 0 && nBoss === 0)) return;
+    try {
+      var c = this.context, sp = c.sp, now = Date.now();
+      if (recs.length && now - recs[recs.length - 1].t > BURST_MS) clearRecs();
+      var r = { t: now, x: [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]], ct: sp.readS32(), j: [fr(c, 0), fr(c, 1), fr(c, 2)], o: [fr(c, 3), fr(c, 4), fr(c, 5)], fx: sp.add(4).readU8() };
+      r.h = [hold(a[1]), hold(a[2]), hold(a[4])];                                                         // dst, src, hitChain kept alive for the replay
+      recs.push(r);
+      if (stackLog++ < 2) wlog('damage number noted: value ' + a[6].toInt32() + ', chainType ' + r.ct + ', fix ' + r.fx + ' (sp+8 byte ' + sp.add(8).readU8() + ')');
+    } catch (e) { wlog('! note damage number: ' + e); }
+  } });
+  // the boss spot: where the game last drew an opponent number in the normal view; replayed numbers pinned there
+  var pinY = null, pinned = {}, bossSpot = null, labelKind = {}, spotLogs = 0, pinLogs = 0;
+  HOOK.attach(base.add(0xf50b08), {                                                                 // DamageLabel.Play
+    onEnter: function (a) {
+      this.l = a[0]; this.pin = replaying ? pinY : null; this.spot = !replaying && nLive === 0 && nBoss === 0;
+      var k = a[0].toString();
+      if (this.pin === null && pinned[k]) { delete pinned[k]; try { var tr0 = a[0].add(0x70).readPointer(); if (ok(tr0)) F.tracerEnable(tr0, 1, NULL); } catch (e) {} }
+    },
+    onLeave: function () {
+      var l = this.l;
+      if (this.spot) {
+        try {
+          var k2 = l.toString(), kind = labelKind[k2];
+          if (kind === undefined) kind = labelKind[k2] = /opponent/.test(rs(F.getName(F.go(l, NULL), NULL)));
+          if (kind) { var h = hold(l); later(100, function () { try { if (alive(l)) { var ap = F.getAP(F.tr(l, NULL), NULL); if (Math.abs(ap[0]) < 50000 && Math.abs(ap[1]) < 50000 && !(Math.abs(ap[0]) < 1 && Math.abs(ap[1]) < 1)) { bossSpot = ap; if (spotLogs++ < 3) wlog('boss spot (' + ap[0].toFixed(0) + ', ' + ap[1].toFixed(0) + ')'); } } } catch (e) {} drop(h); }); }
+        } catch (e) {}
+      }
+      if (this.pin === null) return;
+      try {
+        if (!bossSpot) { if (pinLogs++ < 4) wlog('no boss spot seen yet: number left where the game put it'); return; }
+        var tr = l.add(0x70).readPointer(); if (ok(tr)) F.tracerEnable(tr, 0, NULL);
+        pinned[l.toString()] = 1;
+        F.setAP(F.tr(l, NULL), [bossSpot[0], bossSpot[1] + this.pin], NULL);
+        if (pinLogs++ < 4) wlog('replayed number pinned on the boss');
+      } catch (e) { if (pinLogs++ < 6) wlog('! pin: ' + e); }
+    }
+  });
+  function replay(why) {
+    var rr = recs; recs = [];
+    if (!rr.length) return;
+    var seen = {}, last = [], extra = [];
+    for (var i = rr.length - 1; i >= 0; i--) { var k = rr[i].x[1] + '|' + (rr[i].x[5].toInt32() & 1); if (seen[k]) { extra.push(rr[i]); continue; } seen[k] = 1; last.unshift(rr[i]); }
+    extra.forEach(function (r) { r.h.forEach(drop); });
+    var gen = replayGen;
+    later(REPLAY_DELAY_MS, function () {
+      if (gen !== replayGen) { last.forEach(function (r) { r.h.forEach(drop); }); return; }
+      replaying = true;
+      try {
+        var multi = last.length > 1 && why === 'limit break';
+        last.forEach(function (r) {
+          pinY = why !== 'limit break' ? null : (!multi ? 0 : ((r.x[5].toInt32() & 1) ? 0 : TOTAL_DY));
+          try { if (alive(r.x[1])) F.pdl(r.x[0], r.x[1], r.x[2], r.x[3].toInt32(), r.x[4], r.x[5].toInt32() & 1, r.x[6].toInt32(), r.x[7].toInt32(), r.ct, r.j, r.o, r.fx & 1, NULL); }
+          finally { pinY = null; }
+        });
+        wlog('showed the ' + why + "'s last " + last.length + ' damage number(s) again (' + last.map(function (r) { return r.x[6].toInt32(); }).join(', ') + ')');
+      } catch (e) { wlog('! replay: ' + e); }
+      replaying = false;
+      last.forEach(function (r) { r.h.forEach(drop); });
+    });
+  }
+
+  // ---- a skipped limit break's sounds
+  var lbSnd = {}, lbAt = {}, lbSkipped = {}, curLB = null, sndLogs = 0;
+  [0x1510440, 0x1510750].forEach(function (rva) {                                                          // CriSEAudioSource.PlayInternal x2
+    HOOK.attach(base.add(rva), { onEnter: function (a) {
+      if (!curLB || !live[curLB]) return;
+      var k = a[0].toString(), bag = lbSnd[curLB] || (lbSnd[curLB] = {});
+      if (!bag[k]) bag[k] = { o: a[0], h: hold(a[0]), t: Date.now() }; else bag[k].t = Date.now();
+    } });
+  });
+  function hush(s) {
+    var bag = lbSnd[s]; delete lbSnd[s];
+    var was = lbSkipped[s]; delete lbSkipped[s];
+    var started = lbAt[s]; delete lbAt[s];
+    if (!bag) return;
+    var laterLB = Infinity; for (var o2 in lbAt) if (lbAt[o2] > started) laterLB = Math.min(laterLB, lbAt[o2]);
+    var n = 0, kept = 0;
+    Object.keys(bag).forEach(function (k) {
+      var b = bag[k];
+      if (was && b.t < laterLB) { try { if (alive(b.o)) { F.sndStop(b.o, SND_FADE_S, NULL); n++; } } catch (e) { if (sndLogs++ < 6) wlog('! stop sound: ' + e); } }
+      else if (was) kept++;
+      drop(b.h);
+    });
+    if (was && sndLogs++ < 12) wlog("skipped limit break's sounds faded out (" + n + ' source(s)' + (kept ? ', ' + kept + ' left to the next limit break' : '') + ')');
+  }
+
+  // ---- limit breaks (SpecialSkillCommandEntity) and boss skills (BossSkillCommandEntity)
+  HOOK.attach(base.add(0xd65318), { onEnter: function (a) {                                         // OnStartForLimitBreak
+    try {
+      var s = a[0].toString();
+      if (!live[s]) { live[s] = 1; nLive++; }
+      curLB = s; lbAt[s] = Date.now();
+      globalThis.__ffecLB = true;
+      try { if (globalThis.__ffecTimersHide) globalThis.__ffecTimersHide(); } catch (e) {}
+      startOne('LB start');
+      if (!lbMode()) return;
+      if (shown) showBtn(false);
+      showBtn(true);
+    } catch (e) { wlog('! LB start: ' + e); }
+  } });
+  function lbDone(s) {
+    if (!live[s]) return;
+    try { hush(s); } catch (e) { wlog('! hush: ' + e); }
+    if (curLB === s) curLB = null;
+    delete live[s]; nLive--;
+    if (nLive === 0) { globalThis.__ffecLB = false; replay('limit break'); }
+    idle(); apply('LB end');
+  }
+  [0xd64eb4, 0xd65e24].forEach(function (rva) { HOOK.attach(base.add(rva), { onEnter: function (a) { try { lbDone(a[0].toString()); } catch (e) { wlog('! LB end: ' + e); } } }); });
+  HOOK.attach(base.add(0xd340b0), { onEnter: function (a) {                                         // BossSkillCommandEntity.OnStart
+    try {
+      var s = a[0].toString();
+      if (!boss[s]) { boss[s] = 1; nBoss++; }
+      startOne('boss skill start');
+      if (!bossMode()) return;
+      later(250, function () { if (boss[s] && bossMode()) { if (shown) showBtn(false); showBtn(true); } });
+    } catch (e) { wlog('! boss start: ' + e); }
+  } });
+  function bossDone(s, why) { if (!boss[s]) return; delete boss[s]; nBoss--; if (nBoss === 0) replay('enemy skill'); idle(); apply(why); }
+  [[0xd37aac, 'boss skill end'], [0xd37dcc, 'boss skill disposed']].forEach(function (x) { HOOK.attach(base.add(x[0]), { onEnter: function (a) { try { bossDone(a[0].toString(), x[1]); } catch (e) { wlog('! ' + x[1] + ': ' + e); } } }); });
+  HOOK.attach(base.add(0xde5c5c), { onEnter: function () {                                          // LimitBreakManager.OnDestroyInternal: the fight is over
+    live = {}; nLive = 0; boss = {}; nBoss = 0; reset(); clearRecs(); replayGen++;
+    Object.keys(lbSnd).forEach(function (s) { var bag = lbSnd[s]; Object.keys(bag).forEach(function (k) { drop(bag[k].h); }); });
+    lbSnd = {}; lbAt = {}; lbSkipped = {}; curLB = null; globalThis.__ffecLB = false; shown = false; baseTS = 1; skipper = null;
+    try { if (Math.abs(getTS() - 1) > 0.001) setTS(1); } catch (e) {}
+  } });
+
+  // ---- the tap
+  function doSkip() {
+    var mode = activeMode(); if (!mode || pressed) return false;
+    pressed = { mode: 'skip' };
+    if (curLB && nLive > 0) lbSkipped[curLB] = true;
+    showBtn(false);
+    apply('SKIP - racing to the end');
+    return true;
+  }
+  HOOK.attach(base.add(0xfbb9ec), { onEnter: function () { doSkip(); } });                          // CutsceneSkipperPresenter.<Awake>b__14_1 (button tap)
+  var scAddr = base.add(0xf137c8), scOrig = new NativeFunction(scAddr, 'void', [P, P]);                    // BattleSystem.SkipCutscene
+  HOOK.replace(scAddr, new NativeCallback(function (self, mi) {
+    if (activeMode()) { doSkip(); return; }
+    scOrig(self, mi);
+  }, 'void', [P, P]));
+  wlog('ready (lbskip ' + LBON + ', bossskip ' + BOSSON + '; skip races at ' + FAST + 'x, last damage numbers shown again)');
+})();
+
+/* Small mods (iOS ports of the Android ones, ffec-mods.js): stamp sheet skip, notices only when new, fast downloads.
+ * Main-thread work runs from the CanvasUpdateRegistry.PerformUpdate pump. Switches live via globalThis.ffecOnFlag. */
+(function misc() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(misc, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base;
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-misc.log';
+  var nlog = 0;
+  function wlog(tag, s) { if (nlog++ > 300) return; try { send('[' + tag + '] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' [' + tag + '] ' + s + '\n'); f.close(); } catch (e) {} }
+  function flag(k, d) { try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); return j[k] !== undefined ? j[k] !== false : d; } catch (e) { return d; } }
+  var ON = { stampsheetskip: flag('stampsheetskip', true), noticesnew: flag('noticesnew', true), fastdl: flag('fastdl', true) };
+  var prevOnFlag = globalThis.ffecOnFlag;
+  globalThis.ffecOnFlag = function (k, v) { if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {} if (k in ON && ON[k] !== v) { ON[k] = v; wlog('misc', k + ' -> ' + v); } };
+
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+  var P = 'pointer', V3 = ['float', 'float', 'float'];
+  var F = {
+    getTS: nf(0x706cf78, 'float', [P]), setTS: nf(0x706cfac, 'void', ['float', P]),
+    mouseDown: nf(0x70c0204, 'bool', ['int', P]),
+    alive: nf(0x70664ec, 'bool', [P, P]), go: nf(0x7060b10, P, [P, P]), tr: nf(0x7060ad0, P, [P, P]), parent: nf(0x706f3fc, P, [P, P]),
+    goComp: nf(0x7062008, P, [P, P, P]), addComp: nf(0x7062684, P, [P, P, P]), getType: nf(0x75851bc, P, [P, P]),
+    cgAlpha: nf(0x728956c, 'void', [P, 'float', P]),
+    getScale: nf(0x7070244, V3, [P, P]), setScale: nf(0x70702f4, 'void', [P, V3, P]),
+    readAll: nf(0x4d48dc, 'bool', [P, P]), modalBg: nf(0x48640ec, P, [P, P]), cancel: nf(0x4864e70, 'void', [P, P]),
+    toStr: null
+  };
+  function ok(p) { return !!p && !p.isNull(); }
+  function alive(o) { return ok(o) && !!F.alive(o, NULL); }
+
+  // main-thread queue + per-frame hooks
+  var q = [], frameFns = [];
+  function later(ms, fn) { q.push({ at: Date.now() + ms, fn: fn }); }
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {
+    for (var i = 0; i < frameFns.length; i++) try { frameFns[i](); } catch (e) {}
+    if (!q.length) return;
+    var now = Date.now(), due = q.filter(function (x) { return x.at <= now; }); if (!due.length) return;
+    q = q.filter(function (x) { return x.at > now; });
+    due.forEach(function (x) { try { x.fn(); } catch (e) { wlog('misc', '! later: ' + e); } });
+  } });
+
+  // ================= stamp sheet: a tap while the stamps play races to the final stamp =================
+  // GachaStampSheetModalPresenter.PlayAnimations arms it; a screen tap (Input.GetMouseButtonDown(0), touches count) runs
+  // the game at SHEET_X until the sheet takes taps again (SetTapDead(false)) or closes (OnDestroy).
+  (function () {
+    var SHEET_X = 100, fast = false, armed = false, was = 1, at = 0;
+    function back(why) {
+      if (armed) { armed = false; wlog('stamp-sheet', 'played out untapped (' + why + ')'); }
+      if (!fast) return;
+      fast = false; F.setTS(was, NULL);
+      wlog('stamp-sheet', 'done (' + why + ') after ' + (Date.now() - at) + ' ms - speed back to ' + was + 'x');
+    }
+    HOOK.attach(base.add(0x2292b4), { onEnter: function () { if (!ON.stampsheetskip || fast) return; armed = true; at = Date.now(); } });
+    frameFns.push(function () {
+      if (!armed || !F.mouseDown(0, NULL)) return;
+      armed = false;
+      was = F.getTS(NULL); if (!(was > 0) || was > 4) was = 1;
+      fast = true; at = Date.now(); F.setTS(SHEET_X, NULL);
+      wlog('stamp-sheet', 'tapped - ' + SHEET_X + 'x to the final stamp');
+    });
+    HOOK.attach(base.add(0x228fd0), { onEnter: function (a) { if ((a[1].toUInt32() & 255) === 0) back('taps on'); } });
+    HOOK.attach(base.add(0x22924c), { onEnter: function () { back('sheet closed'); } });
+    wlog('stamp-sheet', 'ready (on=' + ON.stampsheetskip + ')');
+  })();
+
+  // ================= notices: the window Home opens by itself is shown only if a notice is unread =================
+  // HomeTopScreenPresenter.ShowAnnouncementAsync -> AnnouncementModal.Setup: kept invisible (CanvasGroup alpha 0, or
+  // scale 0 when it has none) while it loads; at its first SaveReadAnnouncement the game's IsReadAllAnnouncement decides:
+  // all read -> closed unseen (ModalBase<int>.Cancel), else shown. The notices button is untouched. 6 s without an
+  // answer -> shown.
+  (function () {
+    var autoAt = 0, cur = null, saved = {};
+    // ModalBase<int>.Cancel / get_ModalBackground are generic-shared code: they need their real MethodInfo (NULL faulted
+    // at 0x20). Found once by walking the modal's class and its parents (Il2CppClass.parent @0x58, methods @0x98) for
+    // the MethodInfo whose methodPointer is the RVA.
+    var MI = {};
+    function miFor(obj, rva) {
+      if (MI[rva]) return MI[rva];
+      var want = base.add(rva);
+      try {
+        for (var k = obj.readPointer(), d = 0; d < 6 && ok(k); d++, k = k.add(0x58).readPointer()) {
+          var arr = k.add(0x98).readPointer(); if (!ok(arr)) continue;
+          for (var i = 0; i < 400; i++) {
+            var mi; try { mi = arr.add(i * 8).readPointer(); } catch (e) { break; }
+            if (!ok(mi)) break;
+            try { if (mi.readPointer().equals(want)) { var nm = ''; try { nm = k.add(0x10).readPointer().readUtf8String(); } catch (e) {} wlog('notices', 'MethodInfo for 0x' + rva.toString(16) + ' found in ' + nm + ' (depth ' + d + ')'); return (MI[rva] = mi); } } catch (e) { break; }
+          }
+        }
+      } catch (e) { wlog('notices', '! MethodInfo walk: ' + e); }
+      wlog('notices', '! no MethodInfo for 0x' + rva.toString(16));
+      return null;
+    }
+    function vis(comp, on) {
+      if (!alive(comp)) return;
+      var go = F.go(comp, NULL), cg = F.goComp(go, sstr('CanvasGroup'), NULL);
+      if (ok(cg)) { F.cgAlpha(cg, on ? 1 : 0, NULL); return; }
+      var t = F.tr(comp, NULL), k = t.toString();
+      if (!on) { if (!saved[k]) saved[k] = F.getScale(t, NULL); F.setScale(t, [0, 0, 0], NULL); }
+      else if (saved[k]) { F.setScale(t, saved[k], NULL); delete saved[k]; }
+    }
+    function hide(m, on) { vis(m, on); try { var mi = miFor(m, 0x48640ec); if (mi) { var bg = F.modalBg(m, mi); if (alive(bg)) vis(bg, on); } } catch (e) { wlog('notices', '! background: ' + e); } }
+    function show(why) { var m = cur; cur = null; if (!m) return; try { if (alive(m)) hide(m, true); } catch (e) { wlog('notices', '! show: ' + e); } wlog('notices', 'window shown (' + why + ')'); }
+    HOOK.attach(base.add(0x2028f3c), { onEnter: function () { if (ON.noticesnew) autoAt = Date.now(); } });
+    HOOK.attach(base.add(0x4d2eec), {                                                                // AnnouncementModal.Setup(bool,bool,long)
+      onEnter: function (a) { this.m = null; if (!autoAt || Date.now() - autoAt > 5000) { autoAt = 0; return; } autoAt = 0; this.m = a[0]; },
+      onLeave: function () {
+        if (!this.m) return;
+        cur = this.m;
+        try { hide(cur, false); } catch (e) { wlog('notices', '! hide: ' + e); cur = null; return; }
+        wlog('notices', 'Home opened the notices window by itself - hidden while it checks for unread notices');
+        var mine = cur; later(6000, function () { if (cur && mine.equals(cur)) show('no answer in 6 s'); });
+      }
+    });
+    HOOK.attach(base.add(0x4d3b3c), { onEnter: function (a) { if (cur && a[0].equals(cur)) try { hide(cur, false); } catch (e) {} } });   // ModalDidOpenAsync
+    HOOK.attach(base.add(0x4d42ac), { onEnter: function (a) {                                         // SaveReadAnnouncement
+      if (!cur || !a[0].equals(cur)) return;
+      var m = cur, all;
+      try { all = !!F.readAll(m, NULL); } catch (e) { wlog('notices', '! read check: ' + e); show('check failed'); return; }
+      if (!all) { show("there's an unread notice"); return; }
+      cur = null;
+      wlog('notices', 'no new notices - window closed unseen');
+      later(50, function () { try { var mi = miFor(m, 0x4864e70); if (!mi) throw new Error('no MethodInfo'); if (alive(m)) F.cancel(m, mi); } catch (e) { wlog('notices', '! close: ' + e); try { hide(m, true); } catch (e2) {} } });
+    } });
+    wlog('notices', 'ready (on=' + ON.noticesnew + ')');
+  })();
+
+  // ================= fast downloads: the downloader built with 32 parallel downloads instead of 8 =================
+  // AssetManager+AssetBundleAssetProvider(version, maxDownloadThread, maxLoadThread, enableAssetDatabase): built during
+  // start-up, so this only takes effect when the mods load with the game (not when attached later from the PC).
+  (function () {
+    var WANT = 32, T0 = Date.now(), WINDOW = 90000;
+    HOOK.attach(base.add(0x11048c8), { onEnter: function (a) {
+      var dl = a[2].toInt32();
+      if (dl < WANT && ON.fastdl && Date.now() - T0 < WINDOW) { a[2] = ptr(WANT); wlog('fastdl', 'downloader built: max downloads ' + dl + ' -> ' + WANT + ' (max loads ' + a[3].toInt32() + ')'); }
+      else wlog('fastdl', 'downloader built: max downloads ' + dl + ' (left as is)');
+    } });
+    wlog('fastdl', 'ready (on=' + ON.fastdl + '; takes effect only when loaded at game start)');
+  })();
+
+  function sstr(j) {
+    if (!F.toStr) { var il2 = makeIl2(base, __MAP); F.toStr = il2.cls('System.Char').method('ToString', 0).fn(); F.concat = new NativeFunction(il2.cls('System.String').method('Concat', 2).addr, P, [P, P, P]); }
+    var o = null; for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = F.toStr(c, NULL); o = o ? F.concat(o, one, NULL) : one; } return o;
+  }
+})();
+
+/* ffec-hb: bump the native wrapper's stall-watchdog heartbeat once per frame. Only active with the WATCHDOG build
+ * (libffecmods-watchdog.dylib exports ffec_hb / ffec_wd_dump); a no-op on any other build. The exports are in
+ * LC_SYMTAB, not the exports trie, so resolve with enumerateSymbols (handoff Part 1). globalThis.ffecWdDump() forces a
+ * dump on demand. The watchdog is what makes Draw Intro debuggable: if a hook blocks the main thread, the heartbeat
+ * stops and the native watchdog (which keeps running) dumps every thread's state to Documents/ffwrap.log. */
+(function hb() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(hb, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base;
+  function sym(name) {
+    var m = Process.findModuleByName('libffecmods.dylib'); if (!m) return null;
+    try { var s = m.enumerateSymbols(); for (var i = 0; i < s.length; i++) if (s[i].name === name || s[i].name === '_' + name) return s[i].address; } catch (e) {}
+    return null;
+  }
+  var hbA = sym('ffec_hb'), dumpA = sym('ffec_wd_dump');
+  if (!hbA) { try { send('[hb] no ffec_hb export - not the watchdog build; heartbeat off'); } catch (e) {} return; }
+  var hbFn = new NativeFunction(hbA, 'void', []);
+  globalThis.ffecWdDump = dumpA ? new NativeFunction(dumpA, 'void', []) : function () {};
+  (globalThis.HOOK || Interceptor).attach(base.add(0x7149f60), { onEnter: function () { try { hbFn(); } catch (e) {} } });   // CanvasUpdateRegistry.PerformUpdate
+  try { send('[hb] heartbeat on (watchdog build) - stalls dump to Documents/ffwrap.log'); } catch (e) {}
+})();
+
+/* ffec-drawoutfit (iOS port of the Android mod, ffec-mods.js ~5611-5905): the draw intro's swordsman.
+ *  - Who: Cloud, Zack, young Sephiroth, Sephiroth, Angeal, Glenn or Matt - one of those switched on in the Mods tab,
+ *    picked at random per intro (none on: Cloud). They play Cloud's own intro moves.
+ *  - Outfit: a random outfit of that character; sword: the outfit's own ("drawoutfit", on unless false) or any of that
+ *    character's swords ("drawoutfitmix", off unless true).
+ * How (iOS): AssetManager.LoadAssetWithHandleAsync<T> is generic-shared code (0x3191f84); its MethodInfo for
+ * CharacterAssetData / WeaponAssetData is HARVESTED from the game's own calls (x4, keyed by the path's folder). At
+ * GachaSceneBehaviour.OnBeginLoad the chosen outfit + sword are requested (CancellationToken.None, path, false, true);
+ * the returned UniTask<IAssetHandle<T>> (24 bytes, x8) carries the handle at once if cached - otherwise the load runs and
+ * the call is repeated at GachaCutsceneMainBase.Setup, by then cached. AssetHandle<T>.Asset @+0x10; *AssetData.prefab
+ * @+0x18. In Setup the game's own "wear the costume?" check (blr ; cmp w0,#1 ; b.ne) is forced with the chosen model as
+ * _characterWearObject (@0x50); after Setup the sword is put on the model's hand bone (as Cloud's) and Cloud's hidden;
+ * for anyone but Cloud the face bones are offset each frame by (own rest - Cloud's rest). Murasame draws are left alone
+ * only when Cloud is picked. */
+(function drawoutfit() {
+  if (!Process.findModuleByName('UnityFramework')) { setTimeout(drawoutfit, 2000); return; }
+  var base = Process.getModuleByName('UnityFramework').base, il2 = makeIl2(base, __MAP);
+  function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
+  var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-drawoutfit.log';
+  var nlog = 0;
+  function wlog(s) { if (nlog++ > 300) return; try { send('[draw-outfit] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  var DATA = {"1":{"pairs":[[1001,1001],[1003,1008],[1004,1020],[1005,1021],[1006,1022],[1007,1025],[1008,1028],[1009,1029],[1010,1031],[1011,1033],[1012,1036],[1013,1038],[1014,1039],[1016,1043],[1017,1007],[1018,1044],[1019,1048],[1020,1049],[1021,1050],[1022,1051],[1023,1055],[1024,1001]],"swords":[1001,1002,1003,1004,1006,1007,1008,1009,1012,1013,1015,1020,1021,1022,1024,1025,1028,1029,1030,1031,1032,1033,1034,1035,1036,1037,1038,1039,1040,1042,1043,1044,1045,1046,1047,1048,1049,1050,1051,1052,1053,1054,1055]},"20":{"pairs":[[20001,20001],[20002,20001],[20004,20009],[20005,20011],[20006,20003],[20007,20012],[20008,20014],[20009,20018],[20010,20019],[20011,20020],[20012,20023],[20013,20031],[20014,20032],[20015,20034],[20016,20038],[20018,20042],[20019,20001]],"swords":[20001,20002,20003,20004,20005,20006,20007,20008,20009,20010,20011,20012,20013,20014,20015,20016,20018,20019,20020,20023,20024,20025,20026,20027,20028,20029,20031,20032,20034,20035,20036,20037,20038,20039,20041,20042]},"49":{"pairs":[[49001,49001],[49002,49002],[49003,49010],[49004,49011],[49005,49005],[49006,49015],[49007,49017],[49008,49016],[49009,49018],[49010,49024],[49011,49028],[49012,49030],[49013,49032],[49014,49033],[49015,49035],[49017,49037],[49018,49039],[49019,49040],[49020,49041],[49021,49043],[49022,49001]],"swords":[49001,49002,49003,49004,49005,49006,49007,49008,49009,49010,49011,49012,49013,49015,49016,49017,49018,49019,49020,49022,49023,49024,49026,49027,49028,49029,49030,49031,49032,49033,49034,49035,49037,49039,49040,49041,49042,49043]},"60":{"pairs":[[60001,60001],[60002,60007],[60003,60005],[60004,60010],[60005,60012],[60007,60014],[60008,60001],[60009,60001],[60010,60001]],"swords":[60001,60002,60003,60004,60005,60006,60007,60008,60009,60010,60012,60014]},"56":{"pairs":[[56001,56001],[56002,56003],[56003,56010],[56004,56013],[56005,56019],[56006,56022],[56008,56026],[56009,56030],[56010,56001],[56012,56001]],"swords":[56001,56002,56003,56004,56005,56006,56007,56008,56009,56010,56011,56012,56013,56014,56015,56016,56017,56019,56020,56021,56022,56023,56025,56026,56027,56028,56029,56030,56032]},"50":{"pairs":[[50001,50001],[50002,50008],[50003,50011],[50004,50012],[50005,50013],[50006,50016],[50007,50020],[50008,50030],[50009,50031],[50010,50032],[50011,50034]],"swords":[50001,50002,50003,50004,50005,50006,50007,50008,50010,50011,50012,50013,50014,50015,50016,50018,50019,50020,50021,50022,50023,50024,50026,50027,50029,50030,50031,50032,50033,50034]},"51":{"pairs":[[51001,51001],[51002,51001],[51003,51009],[51004,51012],[51005,51015],[51006,51023],[51007,51026],[51008,51030],[51009,51032]],"swords":[51001,51002,51003,51004,51005,51006,51007,51008,51009,51010,51012,51013,51015,51016,51017,51018,51020,51021,51022,51023,51024,51025,51026,51027,51029,51030,51031,51032]}};
+  var WHO = [['drawch_cloud', 1, 'Cloud', true], ['drawch_zack', 20, 'Zack', false], ['drawch_ysephiroth', 49, 'young Sephiroth', false], ['drawch_sephiroth', 60, 'Sephiroth', false], ['drawch_angeal', 56, 'Angeal', false], ['drawch_glenn', 50, 'Glenn', false], ['drawch_matt', 51, 'Matt', false]];
+  function conf() {
+    var j = {}; try { j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) {}
+    var who = WHO.filter(function (w) { return w[3] ? j[w[0]] !== false : j[w[0]] === true; }).map(function (w) { return w[1]; });
+    return { mode: j.drawoutfitmix === true ? 'mix' : j.drawoutfit !== false ? 'pair' : null, who: who.length ? who : [1] };
+  }
+  function nameOfChar(id) { var w = WHO.filter(function (x) { return x[1] === id; })[0]; return w ? w[2] : 'ch' + id; }
+  function p3(n) { return ('00' + n).slice(-3); }
+
+  function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
+  var P = 'pointer', V3 = ['float', 'float', 'float'], Q4 = ['float', 'float', 'float', 'float'];
+  var F = {
+    toStr: il2.cls('System.Char').method('ToString', 0).fn(),
+    concat: new NativeFunction(il2.cls('System.String').method('Concat', 2).addr, P, [P, P, P]),
+    load: nf(0x3191f84, [P, P, 'int16'], [P, P, 'bool', 'bool', P]),     // AssetManager.LoadAssetWithHandleAsync<T> (shared)
+    charPath: nf(0x6fb01c, P, ['int64', 'int64', P]), weapPath: nf(0x6fbde0, P, ['int64', 'int64', P]),
+    inst3: nf(0x7066f10, P, [P, P, 'bool', P]),                          // Object.Instantiate(Object, Transform, bool)
+    alive: nf(0x70664ec, 'bool', [P, P]), getName: nf(0x70666b4, P, [P, P]), go: nf(0x7060b10, P, [P, P]), tr: nf(0x7060ad0, P, [P, P]),
+    goTr: nf(0x70626d4, P, [P, P]), active: nf(0x7062834, 'void', [P, 'bool', P]), goComp: nf(0x7062008, P, [P, P, P]),
+    child: nf(0x7072008, P, [P, 'int', P]), nChild: nf(0x7071900, 'int', [P, P]), parent: nf(0x706f3fc, P, [P, P]),
+    getLP: nf(0x706e364, V3, [P, P]), setLP: nf(0x706e460, 'void', [P, V3, P]),
+    getLR: nf(0x706fc14, Q4, [P, P]), setLR: nf(0x706fcac, 'void', [P, Q4, P]),
+    getLS: nf(0x7070244, V3, [P, P]), setLS: nf(0x70702f4, 'void', [P, V3, P]),
+    culling: nf(0x7004024, 'void', [P, 'int', P]), offscreen: nf(0x703ba10, 'void', [P, 'bool', P]),
+    gcAlloc: nf(0x744ff90, P, [P, P]), gcFree: nf(0x745005c, 'void', [P, P])
+  };
+  function ok(p) { return !!p && !p.isNull(); }
+  function alive(o) { return ok(o) && !!F.alive(o, NULL); }
+  function sstr(j) { var o = null; for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = F.toStr(c, NULL); o = o ? F.concat(o, one, NULL) : one; } return o; }
+  function rs(p) { try { if (!ok(p)) return ''; var n = p.add(0x10).readS32(); return n > 0 && n < 600 ? p.add(0x14).readUtf16String(n) : ''; } catch (e) { return ''; } }
+  function nm(t) { return rs(F.getName(t, NULL)); }
+  function kids(t) { var o = [], n = F.nChild(t, NULL); for (var i = 0; i < n; i++) o.push(F.child(t, i, NULL)); return o; }
+  function findDeep(t, pred) { var ks = kids(t); for (var i = 0; i < ks.length; i++) { if (pred(nm(ks[i]))) return ks[i]; var d = findDeep(ks[i], pred); if (d) return d; } return null; }
+  function findAll(t, pred, out) { kids(t).forEach(function (c) { if (pred(nm(c))) out.push(c); findAll(c, pred, out); }); return out; }
+  function eachNode(t, fn) { fn(t); kids(t).forEach(function (c) { eachNode(c, fn); }); }
+  function comp(t, type) { var c = F.goComp(F.go(t, NULL), sstr(type), NULL); return ok(c) ? c : null; }
+
+  // ---- the loader's MethodInfo per asset type. First from the game's metadata-usage slots for this loader (found by a
+  // static scan: characters UF+0xBE10D28, weapons UF+0xBE10DD0), accepted only when the slot holds a MethodInfo whose
+  // methodPointer is the shared loader; else harvested from the game's own calls (x4, keyed by the path's folder).
+  var SHARED = base.add(0x3191f84), MI = { character: null, weapon: null }, SLOT = { character: 0xbe10d28, weapon: 0xbe10dd0 };
+  function slotMI(kind) {
+    // RANGE-GUARDED (11-15 freeze): an unresolved slot holds an encoded token, not a pointer - reading through it hung
+    // the game. Only a pointer-aligned value inside a mapped readable range is followed.
+    try { var mi = base.add(SLOT[kind]).readPointer(); if (!ok(mi) || !mi.and(7).isNull()) return false;
+      var rg = Process.findRangeByAddress(mi); if (!rg || rg.protection.indexOf('r') < 0) return false;
+      var mp = mi.readPointer(); if (!Process.findRangeByAddress(mp)) return false;
+      if (mp.equals(SHARED)) { MI[kind] = mi; wlog('loader MethodInfo for ' + kind + ' assets from its slot: ' + mi); return true; } } catch (e) {}
+    return false;
+  }
+  // MI comes ONLY from the game's own loader calls (the SHARED hook below) - no slot reads. The slots are file-backed
+  // metadata; reading them is a freeze risk, and the game harvests MI as soon as it loads any character/weapon 3D
+  // (party select, a fight). slotMI() is kept but unused.
+  function haveMI() { return !!(MI.character && MI.weapon); }
+  HOOK.attach(SHARED, { onEnter: function (a) {
+    try {
+      var p = rs(a[1]), k = p.indexOf('data/character/3d/') === 0 ? 'character' : p.indexOf('data/weapon/3d/') === 0 ? 'weapon' : null;
+      if (!k || MI[k]) return;
+      MI[k] = a[4]; wlog('loader MethodInfo for ' + k + ' assets from the game\'s own call: ' + a[4] + ' (' + p + ')');
+    } catch (e) {}
+  } });
+  // ---- NEW (ffecR): build the loader MethodInfo for each asset type AT STARTUP, removing the party-menu
+  // warm-up. Previously MI came ONLY from the game's own 3D loads (the SHARED hook above) — so a draw before
+  // any character/weapon had loaded failed. ffecR.generic inflates LoadAssetWithHandleAsync<T> on demand; we
+  // accept the result only when its code pointer IS the shared loader (0x3191f84), so a wrong name/overload
+  // can't poison MI. On ANY failure MI stays null and the game-harvest hook above still fills it => original
+  // behaviour. Runs on the pump thread (managed calls); retried a few frames in case types resolve late.
+  var miBuilt = false, miTries = 0;
+  function buildMI() {
+    if (miBuilt) return;
+    var R = globalThis.ffecR; if (!R) return;
+    // LoadAssetWithHandleAsync is STATIC (confirmed: called with self=NULL; StatAll resolves it, InstAll doesn't).
+    // Type arg comes from the Il2CppClass* we already have by typeDefIndex (klassOf) -> ffecR.typeFromClass, so no
+    // assembly-qualified-name guessing (CharacterAssetData isn't in Assembly-CSharp under that name).
+    function one(kind) {
+      if (MI[kind]) return;
+      var klass = klassOf(kind); if (!klass) return;            // typeDefIndex 9959 char / 10148 weap
+      try {
+        var ty = R.typeFromClass(klass);
+        var g = R.generic('Command.AssetManager', 'LoadAssetWithHandleAsync', [ty], R.BF.StatAll);
+        if (ok(g.fp) && g.fp.equals(SHARED)) { MI[kind] = g.mi; wlog('loader MethodInfo for ' + kind + ' BUILT at startup via ffecR (no warm-up): ' + g.mi); }
+        else if (ok(g.fp)) wlog('ffecR ' + kind + ' loader fp UF+0x' + g.fp.sub(base).toString(16) + ' != shared 0x3191f84 — keeping harvest');
+      } catch (e) { /* leave MI null -> game-harvest fallback */ }
+    }
+    try { one('character'); one('weapon'); } catch (e) { wlog('! buildMI: ' + e); }
+    miBuilt = haveMI();
+    if (!miBuilt && miTries === 0) wlog('startup MI build incomplete (' + (MI.character ? 'char ok' : 'no char') + ', ' + (MI.weapon ? 'weap ok' : 'no weap') + ') — game-harvest fallback active');
+  }
+  function schedMI() {
+    if (miBuilt) return;
+    if (globalThis.ffecR) globalThis.ffecR.onMain(buildMI);
+    if (!miBuilt && miTries++ < 8) setTimeout(schedMI, 1500);   // retry: ffecR/types may not be ready at first
+  }
+
+  var reqLogs = 0, syncLogs = 0;
+  // kick off the game's own async load for a path; the result is caught at get_asset / the handle ctor (below),
+  // never by scanning (scanning the async task froze the game - watchdog finding 2026-11-15). F.load returns a
+  // UniTask immediately and does not block.
+  function request(path, kind) {
+    try {
+      var r = F.load(NULL, sstr(path), 0, 1, MI[kind]);
+      if (reqLogs++ < 8) wlog('requested ' + path.split('/').pop() + ' -> source ' + r[0] + ', result ' + r[1]);
+      // cached asset: the UniTask completes SYNCHRONOUSLY - source(r0) null, result(r1) = the completed value. No
+      // LoadAsset fires, so the catch hooks won't see it. r1 may be the *AssetData itself or an IAssetHandle wrapping
+      // it (Asset at some offset) - try r1 and a few candidate offsets; consider() only accepts a real class+id match.
+      if (r[0].isNull() && ok(r[1])) consider(r[1]);   // r1 IS the *AssetData (confirmed by klass)
+    } catch (e) { wlog('! request ' + kind + ': ' + e); }
+  }
+  function prefabOf(asset) { var b = asset.add(0x18).readPointer(); return alive(b) ? F.go(b, NULL) : null; }   // *AssetData.prefab @+0x18
+
+  // the loaded CharacterAssetData / WeaponAssetData, caught where the GAME delivers it (naturally sequenced on its own
+  // thread): AssetBundleRequest.get_asset 0x70129fc and AssetHandle<T>..ctor 0x556711c (shared). Identified by CLASS
+  // POINTER (one read of a freshly-returned managed object - no scan, no metadata deref) and the costume id in its name.
+  var KL = { character: null, weapon: null };
+  function klassOf(kind) {
+    if (KL[kind]) return KL[kind];
+    try { var k = base.add(0xc2924e8).readPointer().add((kind === 'character' ? 9959 : 10148) * 8).readPointer(); if (ok(k)) KL[kind] = k; } catch (e) {}
+    return KL[kind];
+  }
+  function idOf(path) { var m = /(?:character_|we)(\d{5,6})/.exec(path); return m ? m[1] : null; }   // 020015 / 020034
+  var caughtLogs = 0;
+  function consider(asset) {
+    if (!mode || (prefab && wprefab) || !ok(asset)) return;
+    var kc = klassOf('character'), kw = klassOf('weapon'); if (!kc || !kw) return;
+    var kp; try { kp = asset.readPointer(); } catch (e) { return; }
+    var kind = kp.equals(kc) ? 'character' : kp.equals(kw) ? 'weapon' : null; if (!kind) return;
+    if (kind === 'character' && prefab) return;
+    if (kind === 'weapon' && wprefab) return;
+    var nm2; try { nm2 = rs(F.getName(asset, NULL)); } catch (e) { return; }
+    var want = kind === 'character' ? idOf(cpath) : idOf(wpath); if (!want || nm2.indexOf(want) < 0) return;
+    var pf = prefabOf(asset); if (!pf) return;
+    if (kind === 'character') { prefab = pf; keep.push(F.gcAlloc(pf, NULL)); if (caughtLogs++ < 8) wlog('outfit ' + outfit + ' caught (' + nm2 + ') ' + (Date.now() - reqAt) + ' ms'); }
+    else { wprefab = pf; keep.push(F.gcAlloc(pf, NULL)); if (caughtLogs++ < 8) wlog('sword ' + weapon + ' caught (' + nm2 + ') ' + (Date.now() - reqAt) + ' ms'); }
+  }
+  HOOK.attach(base.add(0x70120f0), { onLeave: function (r) { try { consider(r); } catch (e) {} } });   // AssetBundle.LoadAsset -> the *AssetData (PROVEN delivery point)
+  HOOK.attach(base.add(0x7012200), { onLeave: function (r) { try { consider(r); } catch (e) {} } });   // AssetBundle.LoadAsset_Internal (same, belt + braces)
+  HOOK.attach(base.add(0x70129fc), { onLeave: function (r) { try { consider(r); } catch (e) {} } });   // AssetBundleRequest.get_asset (async path, if used)
+
+  // ---- the plan: pick the next intro's swordsman / outfit / sword and kick off their loads. Called at a draw start
+  // (OnBeginLoad) and pre-emptively after each intro (Setup.onLeave), so the next draw's models are already loading.
+  // Nothing here runs per frame.
+  var gen = 0, who = 1, outfit = 0, weapon = 0, mode = null, cpath = '', wpath = '', prefab = null, wprefab = null, keep = [];
+  var planKey = '', reqAt = 0;
+  function weaponPathFor(ch, wid) {
+    var tag = 'we' + p3(ch) + p3(wid % 1000);
+    var a = rs(F.weapPath(ch, wid, NULL)); if (a.indexOf(tag) >= 0) return a;
+    var b = rs(F.weapPath(ch, wid % 1000, NULL)); if (b.indexOf(tag) >= 0) return b;
+    wlog('no path with ' + tag + ' (got ' + a + ' / ' + b + ')'); return '';
+  }
+  function confKey(c) { return c.mode + '|' + c.who.join(','); }
+  function plan(why) {
+    var c = conf(); mode = c.mode; planKey = confKey(c); prefab = null; wprefab = null; cpath = ''; wpath = '';
+    if (!mode) return;
+    if (!haveMI()) { wlog('plan (' + why + '): loader not known yet (characters ' + !!MI.character + ', weapons ' + !!MI.weapon + ') - this intro left as is'); return; }
+    who = c.who[Math.floor(Math.random() * c.who.length)];
+    var d = DATA[who], pr = d.pairs[Math.floor(Math.random() * d.pairs.length)];
+    outfit = pr[0]; weapon = mode === 'mix' ? d.swords[Math.floor(Math.random() * d.swords.length)] : pr[1];
+    cpath = rs(F.charPath(who, outfit, NULL)); wpath = weaponPathFor(who, weapon);
+    reqAt = Date.now();
+    wlog('next intro (' + why + '): ' + nameOfChar(who) + ' outfit ' + outfit + ', sword ' + weapon);
+    request(cpath, 'character'); if (wpath) request(wpath, 'weapon');
+  }
+  HOOK.attach(base.add(0x2d5744), { onEnter: function () {                                         // GachaSceneBehaviour.OnBeginLoad
+    gen++; globalThis.__ffecDrawActive = true;
+    try { freeKeep(); } catch (e) {}                                                              // release the previous draw's pins (we re-load fresh below)
+    try {
+      var c = conf();
+      if (!c.mode) { mode = null; return; }
+      plan('draw start');                                                                        // ALWAYS load a fresh prefab this draw (never reuse a freed one)
+    } catch (e) { wlog('! begin: ' + (e.stack || e)); }
+  } });
+
+  // ---- the "wear the costume?" check in Setup: blr ; cmp w0,#1 ; b.ne (first one)
+  var SETUP = base.add(0x265e64), chk = null;
+  try {
+    for (var a = SETUP, prev = null, i = 0; i < 400 && !chk; i++) {
+      var ins = Instruction.parse(a);
+      if (prev && prev.mnemonic === 'blr' && ins.mnemonic === 'cmp' && /^w0, #1$/.test(ins.opStr) && Instruction.parse(ins.next).mnemonic === 'b.ne') chk = a;
+      if (ins.mnemonic === 'ret') break;
+      prev = ins; a = ins.next;
+    }
+  } catch (e) { wlog('! scan: ' + e); }
+  if (!chk) { wlog('NOT installed: costume check not found in Setup'); return; }
+  wlog('costume check at Setup+0x' + chk.sub(SETUP).toString(16));
+  var pend = null;
+  HOOK.attach(chk, function () {
+    var p = pend; pend = null; if (!p) return;
+    var murasame = (this.context.x0.toInt32() & 0xff) === 1;
+    if (murasame && who === 1) { wlog('Murasame draw - Cloud picked, left alone'); return; }
+    if (murasame) wlog('Murasame draw - ' + nameOfChar(who) + ' in place of it');
+    try { p.me.add(0x50).writePointer(prefab); this.context.x0 = ptr(1); p.go = true; } catch (e) { wlog('! swap: ' + e); }
+  });
+
+  // ---- face bones (anyone but Cloud): the intro's animation is Cloud's; each frame a bone the animation moved gets
+  // (its own rest - Cloud's rest) added
+  var eyes = [], eyeGen = -1, FACEFIX = true;    // re-enabled; scoped to the current draw's scene (eyeGen===gen) + per-bone alive() guard
+  function setupEyes(model, origT) {
+    if (!FACEFIX) return;
+    eyes = []; eyeGen = gen;
+    var head = findDeep(model, function (n) { return /^(c_)?head$/i.test(n) || /^head/i.test(n) || /_head$/i.test(n); });
+    if (!head) { wlog('face fix: no head bone'); return; }
+    findAll(head, function (n) { return !/^phy_|\(Clone\)|^pfb_/i.test(n); }, []).forEach(function (b) {
+      var bn = nm(b), cb = findDeep(origT, function (n) { return n === bn; }); if (!cb) return;
+      var own = F.getLP(b, NULL), cl = F.getLP(cb, NULL), d = [own[0] - cl[0], own[1] - cl[1], own[2] - cl[2]];
+      if (Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) < 1e-6) return;
+      eyes.push({ t: b, d: d, own: own, last: null });
+    });
+    wlog('face fix: ' + eyes.length + ' bones differ from Cloud\'s');
+  }
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {                                         // face-bone fix only (reads/writes our own tracked bones)
+    if (!eyes.length) return;
+    if (eyeGen !== gen) { eyes = []; return; }
+    try {
+      for (var i = 0; i < eyes.length; i++) {
+        var e = eyes[i]; if (!alive(e.t)) { eyes = []; return; }
+        var c = F.getLP(e.t, NULL), ref = e.last || e.own;
+        if (Math.abs(c[0] - ref[0]) + Math.abs(c[1] - ref[1]) + Math.abs(c[2] - ref[2]) < 1e-7) continue;
+        var n = [c[0] + e.d[0], c[1] + e.d[1], c[2] + e.d[2]]; F.setLP(e.t, n, NULL); e.last = n;
+      }
+    } catch (err) { eyes = []; wlog('! face fix: ' + err); }
+  } });
+
+  HOOK.attach(SETUP, {
+    onEnter: function (a) {
+      globalThis.__ffecDrawActive = false;
+      this.go = false; pend = null;
+      if (!mode) return;
+      if (!prefab || !wprefab) { wlog('outfit/sword not loaded in time (' + (prefab ? 'outfit ok' : 'no outfit') + ', ' + (wprefab ? 'sword ok' : 'no sword') + ', ' + (reqAt ? Date.now() - reqAt : '-') + ' ms after asking) - this intro left as is'); return; }
+      this.me = a[0]; this.orig = a[0].add(0x48).readPointer(); pend = this;
+    },
+    onLeave: function () {
+      var didIntro = !!(this.me || this.go), me = this.me, orig = this.orig, go = this.go;
+      pend = null;
+      function doSwap() {
+        if (!go) return;
+        try {
+          var origT = F.goTr(orig, NULL);
+          var sword = findDeep(origT, function (n) { return n.indexOf('pfb_we') === 0; });
+          var tag = 'pfb_ch' + p3(who), off = me.add(0x58).readPointer();
+          var model = findDeep(off, function (n) { return /\(Clone\)$/.test(n) && n.indexOf(tag) === 0; });
+          if (!model) { wlog(nameOfChar(who) + ' outfit ' + outfit + ' on, model not found'); return; }
+          eachNode(model, function (t) {                                      // keep animating / drawing when off screen
+            var an = comp(t, 'Animator'); if (an) try { F.culling(an, 0, NULL); } catch (e) {}
+            var sm = comp(t, 'SkinnedMeshRenderer'); if (sm) try { F.offscreen(sm, 1, NULL); } catch (e) {}
+          });
+          if (who !== 1) try { setupEyes(model, origT); } catch (e) { wlog('! face fix setup: ' + e); }
+          if (!sword) { wlog(nameOfChar(who) + ' outfit ' + outfit + ' on, no sword on the scene\'s Cloud'); return; }
+          var parentName = nm(F.parent(sword, NULL)), bone = findDeep(model, function (n) { return n === parentName; });
+          if (!bone) { wlog(nameOfChar(who) + ' outfit ' + outfit + ' on, no ' + parentName + ' bone for the sword'); return; }
+          var nt = F.goTr(F.inst3(wprefab, bone, 0, NULL), NULL);
+          F.setLP(nt, F.getLP(sword, NULL), NULL); F.setLR(nt, F.getLR(sword, NULL), NULL); F.setLS(nt, F.getLS(sword, NULL), NULL);
+          F.active(F.go(sword, NULL), 0, NULL);
+          wlog(nameOfChar(who) + ' in outfit ' + outfit + ' with sword ' + weapon + (mode === 'mix' ? ' (mixed)' : ' (its own)'));
+        } catch (e) { wlog('! ' + (e.stack || e)); }
+      }
+      doSwap();   // (no pre-load here: loader calls during scene teardown interfered with the next scene; load at draw start instead)
+    }
+  });
+  schedMI();   // build loader MethodInfos at startup via ffecR (no party warm-up); harmless no-op if ffecR absent
+  wlog('ready (' + WHO.map(function (w) { return w[2] + ' ' + DATA[w[1]].pairs.length; }).join(', ') + ' outfits)' + (globalThis.ffecR ? ' [ffecR MI-build armed]' : ' [no ffecR — game-harvest only]'));
+})();
+

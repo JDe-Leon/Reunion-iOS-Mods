@@ -1,0 +1,47 @@
+# Whitelist: ignore everything, then opt source back in.
+# Game binaries, IPAs, dumps, dylibs, videos and logs must NEVER be committed.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/CLAUDE.md
+!/assemble.sh
+!/listen.config
+!/ffec-trace.config
+
+!/docs/
+!/docs/**
+
+!/diag/
+/diag/*
+!/diag/*.js
+!/diag/*.py
+!/diag/*.c
+!/diag/*.sh
+!/diag/*.md
+!/diag/ffec-namemap-*.json
+# old snapshots - git history replaces these
+/diag/*.v1.js
+/diag/*.v2scan.js
+/diag/*.pre-*.js
+
+!/Frameworks/
+/Frameworks/*
+!/Frameworks/*.config
+!/Frameworks/ffec-loader.js
+!/Frameworks/ffec-probe.js
+!/Frameworks/ffec-trace.js
+!/Frameworks/ffec-interceptor-test.js
+
+# drop/ = assembled outputs; keep only the official bundle + small standalone helpers
+!/drop/
+/drop/*
+!/drop/ffec-mods.js
+!/drop/ffec-reflect-test.js
+!/drop/ping.js
+!/drop/readlog.js
+!/drop/sym2.js
+!/drop/symbolicate.js
+!/drop/tabprobe.js
+!/drop/ffec-slotprobe*.js
+!/drop/ffec-bench.js
