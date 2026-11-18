@@ -4223,6 +4223,59 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
     clog('B11 armed (late guest still skips the intro)');
   } catch (e) { clog('B11: ! late-skip hooks failed: ' + e); }
 
-  clog('ready (A + B1 + B3 + B4 + B5 + B6 + B7 + B9 + B10 + B11: full co-op fight, results, host retry, no host speed button, guest stance, late intro skip)');
+  // ================= B12 — co-op timing trace =================
+  // 11-18: a guest's attack animation came ~2 s after its target had died (iPad host, phone guest). In a co-op fight,
+  // host or guest, every command this device runs (CommandEntity.Invoke 0xd3f1c0) is logged with its number
+  // (ExecuteNumber @0x48), type, owner (OwnerId @0x20, character unique id) and player (BattleUserId @0x28), and every
+  // player input as it is queued (RequestIndex @0x44 >= 0; CommandManager.Add 0xD256E4, AddSendingCommandEntityLocal
+  // 0xD25914, AddReserveEntitiesLocal 0xD25A10). Same lines as Android's trace, so the two timelines line up by number.
+  // Sent as '[trace] ...' (not through clog's 400-line cap); at most 1500 a fight. Off unless "cooptrace": true.
+  try {
+    var trN = 0, trOn = false, trT0 = 0, trNames = {};
+    var trName = function (e) { var k = e.readPointer(), ks = k.toString(); if (!trNames[ks]) { try { trNames[ks] = (k.add(0x10).readPointer().readUtf8String() || '?').replace(/CommandEntity$/, ''); } catch (x) { trNames[ks] = '?'; } } return trNames[ks]; };
+    var trLine = function (what, e) {
+      if (!trOn || trN >= 1500) return;
+      trN++;
+      try { send('[trace] ' + new Date().toISOString().substr(11, 12) + ' +' + (Date.now() - trT0) + ' ' + what + ' #' + e.add(0x48).readS32() + ' ' + trName(e) + ' owner ' + e.add(0x20).readS32() +
+        ' user ' + e.add(0x28).readS64().toString().slice(-4) + ' req ' + e.add(0x44).readS32() + (trN === 1500 ? ' (no more this fight)' : '')); } catch (x) {}
+    };
+    A.attach(base.add(0x10d9410), { onEnter: function () {
+      var o = nspObj(); trOn = !!o && o.add(O_MULTI).readU8() === 1 && feat('cooptrace', false); trN = 0; trT0 = Date.now();
+      if (trOn) try { send('[trace] ' + new Date().toISOString().substr(11, 12) + ' fight start (' + (hostFight ? 'iPad hosts' : 'guest') + '); +ms from here, user = last 4 digits'); } catch (x) {}
+    } });
+    A.attach(base.add(0xd3f1c0), { onEnter: function (a) {
+      if (!trOn) return;
+      trLine('run', a[0]);
+      if (trName(a[0]) === 'BattleEnd') setTimeout(function () { trOn = false; }, 3000);
+    } });
+    [[0xD256E4, 'Add'], [0xD25914, 'AddSendingCommandEntityLocal'], [0xD25A10, 'AddReserveEntitiesLocal']].forEach(function (x) {
+      A.attach(base.add(x[0]), { onEnter: function (a) { if (trOn && !a[1].isNull() && a[1].add(0x44).readS32() >= 0) trLine('input ' + x[1], a[1]); } });
+    });
+    clog('B12 armed (co-op timing trace)');
+  } catch (e) { clog('B12: ! trace hooks failed: ' + e); }
+
+  // ================= B14 — the host's co-op fight runs at 1x =================
+  // 11-18 trace: the host's ATB filled twice as fast as the guest's; the host's characters got 2.0 s of game time per real
+  // second (AtbChargeModel.Update deltaTime). The host's fight is a local one, so it applies the player's saved battle
+  // speed (x2) to the Event time layer (BattleSystem.ApplyBattleSpeedIndex 0xF139F8 -> TimeLayer.set_LocalTimeScale);
+  // a server-run co-op fight has no speed and the guest runs at 1x. In a hosted co-op fight that speed is set back to 1x
+  // with the game's own BattleSystem.ResetEventTime 0xF13A90. The saved speed setting itself is not changed.
+  // "coophostspeed": true keeps the host's speed (and its button, B9).
+  try {
+    var resetEv = new NativeFunction(base.add(0xF13A90), 'void', [P, P]), nB14 = 0;
+    A.attach(base.add(0xF139F8), {
+      onEnter: function (a) { this.bs = a[0]; },
+      onLeave: function () {
+        try {
+          if (!hostFight || feat('coophostspeed', false)) return;
+          resetEv(this.bs, NULL);
+          if (nB14++ < 6) clog('B14: battle speed kept at 1x (hosting a co-op fight)');
+        } catch (e) { clog('B14: ! ' + e); }
+      }
+    });
+    clog('B14 armed (host co-op fight at 1x)');
+  } catch (e) { clog('B14: ! speed hook failed: ' + e); }
+
+  clog('ready (A + B1 + B3 + B4 + B5 + B6 + B7 + B9 + B10 + B11 + B12 + B14: full co-op fight, results, host retry, no host speed button, guest stance, late intro skip, trace (off by default), host at 1x)');
 })();
 
