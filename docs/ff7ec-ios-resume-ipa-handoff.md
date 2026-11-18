@@ -676,7 +676,8 @@ freeze):** overturns the "monitors hold a lock" theory.
 - The watchdog + `ffec_hb` + `ffec-hb-logic.js` stay as a permanent safety net for any future deep work (a stall now
   self-dumps a symbolicated thread list). `ffec_wd_dump()` forces one on demand.
 
-### 3.2 Co-op on the device (IN PROGRESS) — read 3.2a–3.2f first
+### 3.2 Co-op on the device (WORKING) — read 3.2g first, then 3.2a–3.2f
+> **STATUS 2026-11-18:** iPad hosting an Android guest works end to end (commit ec27960). See **3.2g**.
 > **STATUS 2026-11-17:** lobby + cert solved; the FIGHT port (`ffec-coopfight-logic.js`) is DONE through **Milestone A**
 > (host runs the fight) and **B1** (command relay) — confirmed on-device, co-op fights run both directions. **B3** (guest
 > fighter) in progress; open blocker is the guest-kill freeze. **It all rides on `ffecR` (PART F).** Jump to **3.2f** for
@@ -879,6 +880,30 @@ iPad reaches `JoinRoomAsync`/cert-skip but `ConnectSession` never fires — 0 in
 server-side) while a *different* account (e.g. the Android) still works. It clears on its own after a few minutes, or the
 Reunion owner clears it. So: expect to relaunch between every test, and don't mistake the lobby lockout for a code
 regression. The cert skip keeps firing throughout (`battle server: joining b7.example.invalid:5139 (… certificate check off)`).
+
+#### 3.2g Host fight — confirmed working (2026-11-18, commit ec27960)
+iPad hosts, OnePlus 8 Pro (Android) joins, Reunion hub b7.example.invalid:5139. Confirmed on device:
+- guest's boss kill registers on the host (B4: `CharacterManager.CreatePlayer` 0xDD1844 owner remap; uniqueId at sp+8)
+- Retry works (B7: `SetEnabledPlayAgainButton` 0x103F81C forced on within 3 s of the button showing, >1 player)
+- guest's intro skip syncs (full CommandEntityType table 0-80 relayed at `CommandEntity.Invoke` 0xd3f1c0)
+- single LB and two-player **limit combo** play on both devices.
+
+**Limit-combo fix:** the host does NOT relay `SpecialGaugeSync` (type 75, `NO_RELAY` in `sendToHub`). In a limit combo the
+host invokes it right before the `SpecialSkill`, carrying gauges it has already spent; the guest then saw empty gauges and
+dropped the LB animation (screen dimmed or nothing, damage still shown). Single LBs never send it, which is why they worked.
+Unchecked: whether guest gauges drift without it (none noticed); `SpecialGaugeChange` (63) is still relayed.
+
+**Gotchas found while testing:**
+- **Attach the mods BEFORE touching any multiplayer menu.** The game builds its battle-server client once and reuses it; if
+  it was built before the cert skip was attached, every join fails: "Lobby Creation Error - Failed to create lobby" and
+  Match Random ends "Out of Time - Match failed". Tell-tale: `battle server: joining ...` with no `certificate check off`
+  line after it. Fix: restart the game, attach at the title screen. (Not a stuck hub.)
+- Random match on the iPad gives the same waiting room as Android once attached in time (game behaviour, no mod).
+- A host Retry right after a fight once left the hub delivering nothing to the guest (phone stuck on loading, fighter upload
+  FAULTED); a game restart on both cleared it. Not reproduced since.
+- Phone over wireless adb: `adb connect <phone-ip>:<port>` (Wireless debugging, already paired; `adb mdns services` shows it).
+  Test scripts go to `/sdcard/Android/data/<game>/files/ffec/ffec-mods.js` (overrides the bundled one; delete to revert);
+  Git Bash needs `MSYS_NO_PATHCONV=1` and Windows paths for `adb pull/push`.
 
 ### 3.3 Later list (user-requested, after the mods)
 1. LB/boss skip button should look like the **summon** skip button (solid blue), not the intro's transparent one.
