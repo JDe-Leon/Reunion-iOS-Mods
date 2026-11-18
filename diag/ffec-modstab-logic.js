@@ -48,6 +48,8 @@
       desc: 'Up to 32 downloads at once instead of 8 while the game starts up. From the next time the game starts.' },
     { key: 'partyshare', title: 'Party Copy / Paste', label: 'Team codes',
       desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
+    { key: 'homemusic', title: 'Home Music', label: 'Music box on Home',
+      desc: 'A drop-up box in the bottom-right corner of Home: pick the song for Home and the menus that share it (or silence).' },
     { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
       desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' },
     { key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
@@ -84,7 +86,7 @@
     { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge'] },
     { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
     { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
-    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste'] }
+    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste', 'Home Music'] }
   ];
   var YELLOW = 'img_ui_common_btn_positive_yellow';
   function inGroup(it, g) { return GROUPS.some(function (x) { return x.name === g && x.titles.indexOf(it.title) >= 0; }); }
