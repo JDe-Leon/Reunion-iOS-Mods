@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Rebuild drop/ffec-mods.js (the official bundle) from diag/ sources.
 #   ./assemble.sh                -> drop/ffec-mods.js
-#   ./assemble.sh out.js coop    -> baseline + co-op modules (test drop)
+#   ./assemble.sh out.js nocoop  -> without the co-op modules (co-op is in the default bundle since 11-18;
+#                                   "coop" is still accepted and means the default)
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT="${1:-drop/ffec-mods.js}"
@@ -9,7 +10,7 @@ D=diag
 MODS=(ffec-mods-body ffec-modstab-logic ffec-bufftimers-logic ffec-atbeven-logic
       ffec-maxdamage-logic ffec-turbo-logic ffec-lbskip-logic ffec-misc-logic
       ffec-hb-logic ffec-drawoutfit-logic)
-[ "${2:-}" = coop ] && MODS+=(ffec-coop-logic ffec-coophost-logic ffec-coopfight-logic)
+[ "${2:-}" = nocoop ] || MODS+=(ffec-coop-logic ffec-coophost-logic ffec-coopfight-logic)
 {
   cat $D/ffec-prelude.js; echo
   cat $D/ffec-adapter.js; echo
