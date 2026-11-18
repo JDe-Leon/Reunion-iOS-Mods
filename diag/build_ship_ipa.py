@@ -19,7 +19,8 @@ TEMPLATE = os.path.join(BUILD, "FF7EC-patch2-unsigned.ipa")
 WRAPPER  = os.path.join(BUILD, "diag", "out", "libffecmods.dylib")   # combo4 wrapper (suspends monitors)
 GADGET   = os.path.join(BUILD, "diag", "out", "FridaGadget-arm64.dylib")
 CONFIG   = os.path.join(BUILD, "Frameworks", "FridaGadget.config")   # script mode -> ffec-gadget.js
-LOADER   = os.path.join(BUILD, "Frameworks", "ffec-gadget.js")       # ffec-loader.js (runs override else bundled)
+LOADER   = os.path.join(BUILD, "Frameworks", "ffec-loader.js")       # the loader (testing copy > server update > bundled); shipped AS ffec-gadget.js
+# (11-18: this used to read Frameworks/ffec-gadget.js, an untracked old Android-port script, not the loader)
 BUNDLE   = os.path.join(BUILD, "drop", "ffec-mods.js")              # <-- the validated mods, baked as ffec-bundled.js
 OUT      = os.path.join(BUILD, "FF7EC-ship-unsigned.ipa")
 
@@ -33,6 +34,10 @@ if sz < 200_000 or "globalThis.HOOK" not in txt:
     raise SystemExit("BUNDLE looks wrong (%d bytes) — expected the assembled drop/ffec-mods.js" % sz)
 if "drawtrace" in txt or "coopprobe" in txt or "selftest" in txt:
     print("[!] WARNING: bundle contains a diagnostic/probe module — ship a clean baseline, not a -wd/-probe drop")
+if "ffecCoopFight" not in txt and "coop-fight" not in txt:
+    print("[!] NOTE: bundle has no co-op fight module - run ./assemble.sh (co-op is in the default bundle since 11-18)")
+lt = open(LOADER, encoding="utf-8").read()
+if "__ffecUpdateCheck" not in lt: raise SystemExit("LOADER is not the updater loader: " + LOADER)
 if "ffecR" not in txt:
     print("[!] NOTE: bundle has no ffecR (reflect layer not folded in yet) — Draw-Intro will still need the party warm-up")
 print("[*] bundle: drop/ffec-mods.js  %.0f KB  sha256 %s" % (sz/1024, hashlib.sha256(txt.encode()).hexdigest()[:16]))
