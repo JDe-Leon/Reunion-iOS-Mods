@@ -17,6 +17,7 @@ be opted in on purpose.
 | `diag/*.c` | native wrapper / watchdog / probe dylib sources |
 | `diag/build_*_ipa.py` | IPA builders (`build_listen_ipa.py` = DEV, `build_ship_ipa.py` = SHIP) |
 | `diag/frun.py`, `frida_connect.py` | live dev harness (Windows Python + frida) |
+| `diag/ffec_text.py` | offline lookup of game text / master data (costume, weapon, character names and ids); key read locally, never stored |
 | `Frameworks/` | gadget configs + on-device loader |
 | `drop/ffec-mods.js` | the official assembled bundle (regenerate with `./assemble.sh`) |
 | `docs/` | handoff notes, newest = `ff7ec-ios-resume-ipa-handoff.md` |
