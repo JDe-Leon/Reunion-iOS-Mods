@@ -244,7 +244,9 @@
       box = keepObj(compGO(go, 'DropdownPresenter'));
       box.p.add(O.display).writeS32(1);   // DropdownOption.DisplayType.Up
       var rt = F.goTr(go, NULL);                                                       // go: a GameObject
-      F.anchorMin(rt, [1, 0], NULL); F.anchorMax(rt, [1, 0], NULL); F.pivot(rt, [1, 0], NULL); F.setAP(rt, [-40, 40], NULL);
+      // up and left of the corner (tester: on a new account the beginner-missions bar along the bottom has its claim
+      // button there, and the Notices button is just above the corner)
+      F.anchorMin(rt, [1, 0], NULL); F.anchorMax(rt, [1, 0], NULL); F.pivot(rt, [1, 0], NULL); F.setAP(rt, [-124, 126.5], NULL);
       F.setLS(rt, [1, 1, 1], NULL); F.lastSib(rt, NULL);
       try { kids(go, 'UnityEngine.CanvasGroup, UnityEngine.UIModule').forEach(function (g) { F.cgAlpha(g, 1, NULL); }); } catch (e) { wlog('! fade groups: ' + e); }
       try { kids(go, 'UnityEngine.Canvas, UnityEngine.UIModule').forEach(function (cv, i) { F.overrideSort(cv, 1, NULL); F.sortOrder(cv, 50 + i, NULL); }); } catch (e) { wlog('! canvases: ' + e); }

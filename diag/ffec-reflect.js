@@ -154,6 +154,65 @@
   function create(typeNameOrPtr) { var t = (typeof typeNameOrPtr === 'string') ? type(typeNameOrPtr) : typeNameOrPtr; var o = activNew(t, NULL); if (o.isNull()) throw new Error('ffecR.create: Activator.CreateInstance = null'); return o; }
   function array(typeNameOrPtr, n) { var t = (typeof typeNameOrPtr === 'string') ? type(typeNameOrPtr) : typeNameOrPtr; return arrNew(t, n, NULL); }
 
+  // ---- generic TYPES, overloads, and DELEGATES (11-18) ----
+  // What frida-il2cpp-bridge's Il2Cpp.delegate gives Android/PC: a game delegate (Action<T>, Func<..>, any delegate
+  // type) whose Invoke runs our JS. The game calls it like any of its own delegates, so receiving a game callback
+  // (UniRx Subscribe, UniTask continuations, button events) works as on Android - no catching at a hook.
+  // How the game invokes a delegate (Action<object>.Invoke, UF+0x45326cc, disassembled 11-18):
+  //   ldr x3,[x0,#0x18] (invoke_impl) ; ldr x8,[x0,#0x40] (method_code) ; ldr x2,[x0,#0x28] (method) ; x0 = x8 ; br x3
+  // i.e. invoke_impl(method_code, args..., method). System.Delegate fields (dump.cs): method_ptr 0x10, invoke_impl 0x18,
+  // m_target 0x20, method 0x28, method_code 0x40, method_is_virtual 0x70. The object is made with
+  // FormatterServices.GetUninitializedObject (the il2cpp C API is stripped) and pinned with a GCHandle; the
+  // NativeCallback is kept alive here. NOTE the game calls our JS from ITS code: keep the callback short, and like
+  // any hook callback, Frida hooks don't fire for game calls made from inside it.
+  var rtGetMethods = nf(0x757d2f0, P, [P, 'int', P]);    // RuntimeType.GetMethods(BindingFlags)
+  var rtMakeGenT   = nf(0x757ff34, P, [P, P, P]);        // RuntimeType.MakeGenericType(Type[])
+  var uninitObj    = nf(0x742caf8, P, [P, P]);           // static FormatterServices.GetUninitializedObject(Type)
+  var gcAlloc      = nf(0x744ff90, P, [P, P]);           // static GCHandle.Alloc(object)
+  // generic type: genericType('System.Action`1', [T]) -> Type* of Action<T>
+  function genericType(defName, typeArgs) {
+    var d = (typeof defName === 'string') ? type(defName) : defName;
+    var t = rtMakeGenT(d, typeArray(typeArgs), NULL);
+    if (t.isNull()) throw new Error('ffecR.genericType: MakeGenericType = null');
+    return t;
+  }
+  // all methods of a type with this name (and, if given, this many parameters) -> [RuntimeMethodInfo*]
+  // (the way to pick one overload when GetMethod(name) is ambiguous)
+  function methods(owner, name, flags, nparams) {
+    var t = (typeof owner === 'string') ? type(owner) : owner;
+    var a = rtGetMethods(t, flags === undefined ? BF.InstAll | BF.StatAll : flags, NULL), out = [];
+    if (a.isNull()) return out;
+    for (var i = 0, n = arrLen(a); i < n; i++) {
+      var rmi = arrAt(a, i), mi = rmi.isNull() ? NULL : rmi.add(0x10).readPointer(); if (mi.isNull()) continue;
+      if (mi.add(0x18).readPointer().readCString() !== name) continue;           // MethodInfo.name @0x18
+      if (nparams !== undefined && mi.add(0x52).readU8() !== nparams) continue;  // parameters_count @0x52
+      out.push(rmi);
+    }
+    return out;
+  }
+  // the type of a method's parameter i (Il2CppType*, MethodInfo.parameters @0x30) as a System.Type
+  function paramType(rmi, i) { var mi = rmi.add(0x10).readPointer(); return typeFromHandle(mi.add(0x30).readPointer().add(i * 8).readPointer(), NULL); }
+  // delegate(delegateType, fn, sig?) -> the delegate object (pinned). fn gets the delegate's arguments only;
+  // sig = { ret, args:[fridaTypes] } of the delegate's Invoke (default: void, one pointer - Action<T> of a class).
+  var _keepCb = [];
+  function delegate(delegateType, fn, sig) {
+    var t = (typeof delegateType === 'string') ? type(delegateType) : delegateType;
+    var ret = (sig && sig.ret) || 'void', args = (sig && sig.args) ? sig.args.slice() : [P];
+    var cb = new NativeCallback(function () {
+      var a = Array.prototype.slice.call(arguments, 1, 1 + args.length);
+      try { return fn.apply(null, a); } catch (e) { try { send('[ffecR delegate] ' + (e.stack || e)); } catch (_) {} }
+      return ret === 'void' ? undefined : (ret === P ? NULL : 0);
+    }, ret, [P].concat(args, [P]));
+    var o = uninitObj(t, NULL);
+    if (o.isNull()) throw new Error('ffecR.delegate: GetUninitializedObject = null');
+    var inv = NULL; try { inv = resolveMI(methodInfo(t, 'Invoke', BF.InstAll)).mi; } catch (e) {}
+    o.add(0x10).writePointer(cb); o.add(0x18).writePointer(cb); o.add(0x20).writePointer(o);
+    o.add(0x28).writePointer(inv); o.add(0x40).writePointer(o); o.add(0x70).writeU8(0);
+    gcAlloc(o, NULL);
+    _keepCb.push(cb);
+    return o;
+  }
+
   // ---- forgiving reflective invoke (reference-type args only; primitives need no boxing -> use .call) ----
   // invoke(rmi, instance, [objArgs]) -> boxed result. Uses MethodBase.Invoke so the runtime coerces.
   var _mbInvoke = null;
@@ -182,6 +241,7 @@
     method: method, methodInfo: methodInfo, resolveMI: resolveMI,
     generic: generic, inflate: inflate, wrap: wrapCallable,
     create: create, array: array, arrSet: arrSet, arrAt: arrAt, arrLen: arrLen,
+    genericType: genericType, methods: methods, paramType: paramType, delegate: delegate,
     invoke: invoke, onMain: onMain,
     setDefaultAssembly: function (a) { DEFAULT_ASM = a; },
 

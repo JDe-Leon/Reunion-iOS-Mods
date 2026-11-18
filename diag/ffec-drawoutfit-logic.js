@@ -119,14 +119,83 @@
   // kick off the game's own async load for a path; the result is caught at get_asset / the handle ctor (below),
   // never by scanning (scanning the async task froze the game - watchdog finding 2026-11-15). F.load returns a
   // UniTask immediately and does not block.
+  // 11-18: the Android way, now that ffecR has delegates - AssetManager.LoadAssetAsync<T>(path, false) (an
+  // IObservable<T>) subscribed with an Action<T> (UniRx ObservableExtensions.Subscribe<T>(source, onNext)). The game
+  // calls back with the asset whether it was loaded now or was already loaded (the cached case the hooks below
+  // can't see). Built once per kind; the hooks stay as the fallback.
+  var SUB = { tried: false, load: {}, sub: {}, act: {} }, subLogs = 0, retryN = {};
+  function subFor(kind) {
+    if (SUB.load[kind]) return true;
+    var R = globalThis.ffecR; if (!R || !R.delegate) return false;
+    try {
+      var ty = R.typeFromClass(klassOf(kind));
+      var ld = R.methods('Command.AssetManager', 'LoadAssetAsync', R.BF.StatAll, 2)[0];
+      var sb = R.methods('UniRx.ObservableExtensions, UniRx', 'Subscribe', R.BF.StatAll, 2)[0];
+      if (!ld || !sb) { if (subLogs++ < 4) wlog('Subscribe way: ' + (ld ? '' : 'no LoadAssetAsync(path, bool) ') + (sb ? '' : 'no Subscribe(source, onNext)')); return false; }
+      // both STATIC: ffecR's call(self, ...) puts "self" first, so the first parameter goes there and sig lists the rest
+      SUB.load[kind] = R.inflate(ld, [ty], { ret: P, args: ['bool'] });
+      SUB.sub[kind] = R.inflate(sb, [ty], { ret: P, args: [P] });
+      SUB.act[kind] = R.genericType('System.Action`1, mscorlib', [ty]);
+      if (subLogs++ < 4) wlog('Subscribe way built for ' + kind + ' (LoadAssetAsync UF+0x' + SUB.load[kind].rva().toString(16) + ', Subscribe UF+0x' + SUB.sub[kind].rva().toString(16) + ')');
+      return true;
+    } catch (e) { SUB.load[kind] = null; if (subLogs++ < 4) wlog('! Subscribe way for ' + kind + ': ' + e); return false; }
+  }
+  function requestSub(path, kind) {
+    if (!subFor(kind)) return false;
+    var R = globalThis.ffecR, my = gen, t0 = Date.now(), retries = retryN[my] || (retryN = {}, retryN[my] = {});
+    var cb = R.delegate(SUB.act[kind], function (asset) {
+      if (my !== gen || !ok(asset)) return;
+      var pf = prefabOf(asset); if (!pf) { wlog(kind + ' delivered without a prefab'); return; }
+      keep.push(F.gcAlloc(pf, NULL));
+      if (kind === 'character') prefab = pf; else wprefab = pf;
+      if (caughtLogs++ < 8) wlog((kind === 'character' ? 'outfit ' + outfit : 'sword ' + weapon) + ' delivered by Subscribe (' + rs(F.getName(asset, NULL)) + ') ' + (Date.now() - t0) + ' ms, alive ' + alive(pf));
+      // 11-18 (tester: forced Zack 20016, every draw after the first was Cloud): asked again for the outfit the last
+      // draw used, the game hands back the copy it still holds - and ~300 ms later, switching into the draw scene, it
+      // clears the last draw's assets and that copy is destroyed. So it's watched (every 250 ms, on the main thread,
+      // until the intro); if it goes, it's asked for again - now a fresh load (~0.5 s), in time for the intro (~2 s).
+      (function watch(n) { setTimeout(function () {
+        if (my !== gen || !globalThis.ffecR) return;
+        globalThis.ffecR.onMain(function () {
+          if (my !== gen || (kind === 'character' ? prefab : wprefab) !== pf) return;
+          if (alive(pf)) { if (n < 40) watch(n + 1); return; }
+          if (kind === 'character') prefab = null; else wprefab = null;
+          if ((retries[kind] = (retries[kind] || 0) + 1) > 2) { wlog(kind + ' destroyed again - giving up this intro'); return; }
+          wlog(kind + ' copy destroyed at ' + (Date.now() - t0) + ' ms (the last draw\'s assets cleared) - asking again');
+          request(path, kind);
+        });
+      }, 250); })(1);
+    });
+    var obs = SUB.load[kind].call(sstr(path), 0);
+    if (!ok(obs)) { wlog('LoadAssetAsync gave nothing for ' + path.split('/').pop()); return false; }
+    var d = SUB.sub[kind].call(obs, cb);
+    if (ok(d)) keep.push(F.gcAlloc(d, NULL));
+    if (reqLogs++ < 8) wlog('requested ' + path.split('/').pop() + ' (Subscribe)');
+    return true;
+  }
   function request(path, kind) {
+    try { if (requestSub(path, kind)) return; } catch (e) { wlog('! Subscribe way: ' + (e.stack || e) + ' - falling back'); }
     try {
       var r = F.load(NULL, sstr(path), 0, 1, MI[kind]);
       if (reqLogs++ < 8) wlog('requested ' + path.split('/').pop() + ' -> source ' + r[0] + ', result ' + r[1]);
       // cached asset: the load finishes inside this call (r0 null, r1 = an AssetHandle<T>, 11-18). Catching the asset
-      // through the handle (+0x10) works, but the swap that follows white-screened the intro (11-18, Zack 20006): left
+      // through the handle works, but the swap that follows white-screened the intro (11-18, Zack 20006): left
       // out until that is traced (diag/ffec-drawtrace-diag.js). Only logged here.
-      if (r[0].isNull() && ok(r[1]) && syncLogs++ < 6) wlog('  cached ' + kind + ': result is a ' + kname(r[1]) + ' (not caught, see note)');
+      // 11-18 retry (tester: forced Zack 20016 every draw; every draw after the first was Cloud): the asset is taken from
+      // the handle only through consider() - the class pointer, the costume id in its name and a live prefab are all
+      // checked - and the handle itself is pinned so the game can't let the asset go before the swap.
+      if (r[0].isNull() && ok(r[1])) {
+        var had = kind === 'character' ? prefab : wprefab, inner = null;
+        // boxed AssetBundleAssetProvider.AssetHandle<T> (dump.cs): +0x10 the AssetBundleOperator, +0x18 the Asset
+        try { inner = r[1].add(0x18).readPointer(); } catch (e) {}
+        if (ok(inner)) { try { consider(inner); } catch (e) {} }
+        var got = kind === 'character' ? prefab : wprefab;
+        if (got && got !== had) {
+          keep.push(F.gcAlloc(r[1], NULL));
+          var info = '';
+          if (syncLogs++ < 12) wlog('  cached ' + kind + ': caught through its handle' + info);
+        }
+        else if (syncLogs++ < 6) wlog('  cached ' + kind + ': result is a ' + kname(r[1]) + ', inner ' + (ok(inner) ? kname(inner) : 'null') + ' - not caught');
+      }
     } catch (e) { wlog('! request ' + kind + ': ' + e); }
   }
   function prefabOf(asset) { var b = asset.add(0x18).readPointer(); return alive(b) ? F.go(b, NULL) : null; }   // *AssetData.prefab @+0x18
@@ -213,6 +282,7 @@
     var murasame = (this.context.x0.toInt32() & 0xff) === 1;
     if (murasame && who === 1) { wlog('Murasame draw - Cloud picked, left alone'); return; }
     if (murasame) wlog('Murasame draw - ' + nameOfChar(who) + ' in place of it');
+    if (!alive(prefab) || !alive(wprefab)) { wlog((alive(prefab) ? 'sword' : alive(wprefab) ? 'outfit' : 'outfit and sword') + ' gone before the swap - this intro left as is'); return; }
     try { p.me.add(0x50).writePointer(prefab); this.context.x0 = ptr(1); p.go = true; } catch (e) { wlog('! swap: ' + e); }
   });
 
@@ -300,6 +370,37 @@
     } catch (err) { eyes = []; wlog('! face fix: ' + err); }
   } });
 
+  // ---- hair springs (anyone but Cloud), 11-18 (tester: Zack 20016 "Festive Jacket", bangs swept to the side; PC log:
+  // bangs 140 deg off their rest, the same every frame): each SpringBone.Spring keeps the rotation its bone had when it
+  // started (_defaultLocalRotation @0x68, dump.cs) as the rest it springs back to; in the intro it can start after
+  // Cloud's animation has put Cloud's angles on the bones of his names. The outfit's own hair rotations are read at
+  // setup and put back as the springs' rest each frame they differ. Same as PC 2.2 / Android.
+  var hairR = [], hairRFrames = 0, hairRFixed = [], hairRLogs = 0;
+  function qAngH(x, y) { var d = x[0] * y[0] + x[1] * y[1] + x[2] * y[2] + x[3] * y[3]; return 2 * Math.acos(Math.min(1, Math.abs(d))); }
+  function setupHairRest(model) {
+    hairR = []; hairRFrames = 0; hairRFixed = []; eyeGen = gen;
+    findAll(model, function (n) { return /^phy_hair/i.test(n); }, []).forEach(function (t) {
+      var c = comp(t, 'Spring'); if (!c || kname(c) !== 'Spring') return;
+      hairR.push({ c: c, p: c.add(0x68), rest: F.getLR(t, NULL), nm: nm(t) });
+    });
+    if (hairRLogs++ < 8) wlog('hair rest fix: ' + hairR.length + ' hair springs');
+  }
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {                                         // hair-spring rest fix (our own tracked springs)
+    if (!hairR.length) return;
+    if (eyeGen !== gen) { hairR = []; return; }
+    try {
+      hairRFrames++;
+      for (var i = 0; i < hairR.length; i++) {
+        var h = hairR[i]; if (!alive(h.c)) { hairR = []; return; }
+        var p = h.p, d = [p.readFloat(), p.add(4).readFloat(), p.add(8).readFloat(), p.add(12).readFloat()];
+        if (qAngH(d, h.rest) < 0.5 * Math.PI / 180) continue;
+        if (!h.fixed) h.fixed = hairRFixed.push(h.nm + ' ' + (qAngH(d, h.rest) * 180 / Math.PI).toFixed(0));
+        p.writeFloat(h.rest[0]); p.add(4).writeFloat(h.rest[1]); p.add(8).writeFloat(h.rest[2]); p.add(12).writeFloat(h.rest[3]);
+      }
+      if ((hairRFrames === 30 || hairRFrames === 300) && hairRLogs++ < 8) wlog('hair rest fix: ' + hairRFrames + ' frames in, rest put back on ' + hairRFixed.length + (hairRFixed.length ? ' (' + hairRFixed.slice(0, 12).join(' deg, ') + ' deg)' : ''));
+    } catch (err) { hairR = []; wlog('! hair rest fix: ' + err); }
+  } });
+
   HOOK.attach(SETUP, {
     onEnter: function (a) {
       globalThis.__ffecDrawActive = false;
@@ -325,6 +426,7 @@
           });
           if (who !== 1) try { setupEyes(model, origT); } catch (e) { wlog('! face fix setup: ' + e); }
           if (who !== 1) try { setupLegs(model, origT); } catch (e) { wlog('! leg fix setup: ' + e); }
+          if (who !== 1) try { setupHairRest(model); } catch (e) { wlog('! hair rest fix setup: ' + e); }
           if (globalThis.FFEC_DRAW_DIAG) try { boneDiag(model, origT); } catch (e) { wlog('! bone check: ' + e); }
           if (!sword) { wlog(nameOfChar(who) + ' outfit ' + outfit + ' on, no sword on the scene\'s Cloud'); return; }
           var parentName = nm(F.parent(sword, NULL)), bone = findDeep(model, function (n) { return n === parentName; });
