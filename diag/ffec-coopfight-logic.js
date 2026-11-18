@@ -490,15 +490,19 @@
   // thread, so the intro skips. "coopskiplate": false turns this off.
   try {
     var vStart = nf(0xE75AB4, 'void', [P, 'int', 'int64', 'int', P]), vFinish = nf(0xE75D40, 'void', [P, 'int', 'int64', 'int64', P]);
-    var b11 = null, b11busy = false;
+    var b11 = null, b11busy = false, b11open = false;   // b11open: this device's intro skip button is up (Begin, not yet End 0xFBB4F8)
     // the vote alone didn't end the intro (11-18 test): Command.Cutscene.CutsceneManager.Stop (0x7075B8) also stops the
     // intro cutscene, as the skip does; the instance comes from its PlayAsync (0x707184) / PlayHoldAsync (0x7072EC).
     var cmStop = nf(0x7075B8, 'void', [P, P]), cmInst = null;
     [0x707184, 0x7072EC].forEach(function (rva) { A.attach(base.add(rva), { onEnter: function (a) { cmInst = a[0]; } }); });
-    A.attach(base.add(0x10d9410), { onEnter: function () { b11 = null; } });
+    A.attach(base.add(0x10d9410), { onEnter: function () { b11 = null; b11open = false; } });
+    A.attach(base.add(0xFBB4F8), { onEnter: function () { b11open = false; } });   // CutsceneSkipperPresenter.End
     A.attach(base.add(0xE75D40), { onEnter: function (a) {
       if (b11busy || a[1].toInt32() !== 4) return;
       b11 = { vm: a[0], key: int64(a[2].toString()), result: int64(a[3].toString()), at: Date.now(), used: false, tapped: false };
+      // the vote closed while this device's intro was already up (the host's skip came in during it): if the game hasn't
+      // ended the intro itself 700 ms later, skip it here (before, this case needed a tap)
+      if (b11open) { var d0 = b11; setTimeout(function () { if (b11open && b11 === d0) b11go("vote closed during this device's intro"); }, 700); }
     } });
     var b11go = function (why) {
       var R = globalThis.ffecR;
@@ -513,7 +517,7 @@
         b11busy = false;
       });
     };
-    A.attach(base.add(0xFBB4E8), { onEnter: function () { if (b11 && !b11.used) setTimeout(function () { b11go('intro began late'); }, 700); } });
+    A.attach(base.add(0xFBB4E8), { onEnter: function () { b11open = true; if (b11 && !b11.used) setTimeout(function () { b11go('intro began late'); }, 700); } });
     A.attach(base.add(0xFBB9EC), { onLeave: function () { if (b11 && b11.used && !b11.tapped) { b11.tapped = true; b11.used = false; } b11go('skip tapped late'); } });
     clog('B11 armed (late guest still skips the intro)');
   } catch (e) { clog('B11: ! late-skip hooks failed: ' + e); }
