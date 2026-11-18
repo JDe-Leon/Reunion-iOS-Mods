@@ -38,10 +38,10 @@
   function myUid() { var p = proxyNow(); if (!p) return null; try { return proxyUid(p, NULL); } catch (e) { return null; } }
   // get_RoomMembers() returns IReadOnlyReactiveProperty<RoomMember[]> (a WRAPPER), not the array — unwrap with
   // get_Value via ffecR (runs on the main thread inside OnBeginExecute, so no onMain needed). RoomMember.battleUserId @0x10.
-  var _getValue = null;
+  var _gvCache = {};                                            // cache get_Value per reactive-property class (RoomMembers vs PartySettingInfo differ)
   function rpValue(rp) {
     var R = globalThis.ffecR; if (!R || !rp || rp.isNull()) return null;
-    try { if (!_getValue) _getValue = R.method(R.typeOf(rp), 'get_Value', R.BF.InstAll); var v = _getValue.call(rp); return (v && !v.isNull()) ? v : null; }
+    try { var k = rp.readPointer().toString(); var gv = _gvCache[k]; if (!gv) { gv = R.method(R.typeOf(rp), 'get_Value', R.BF.InstAll); _gvCache[k] = gv; } var v = gv.call(rp); return (v && !v.isNull()) ? v : null; }
     catch (e) { clog('! rpValue: ' + e); return null; }
   }
   function roomUids() {                                         // battleUserId of each room member, in order
@@ -66,7 +66,7 @@
     return host ? 'host' : 'guest';
   }
 
-  var hostFight = false;
+  var hostFight = false, bsObj = null;                          // bsObj = the BattleSystem instance (for B5 results)
   // 1. the scene — flip usesBattleServer off for the host so it stops waiting for a battle server ("Connecting")
   A.attach(base.add(0x10d9410), { onEnter: function () {                         // BattleSceneBehaviour.OnBeginExecute
     try {
@@ -79,6 +79,10 @@
       if (r === 'host' && ubs === 1) {
         o.add(O_UBS).writeU8(0);
         hostFight = true;
+        if (globalThis.__ffecBuildOwners) globalThis.__ffecBuildOwners();        // build character-owner map for B4 before CreatePlayer runs
+        if (globalThis.__ffecResetResults) globalThis.__ffecResetResults();      // allow B5 results to send once this fight
+        if (globalThis.__ffecResetRetry) globalThis.__ffecResetRetry();          // re-arm B6 retry fix for this fight
+        if (globalThis.__ffecResetReady) globalThis.__ffecResetReady();          // re-arm B8 intro-sync for this fight
         clog('HOST: scene usesBattleServer 1 -> 0 (fight will run on this device; no more "Connecting")');
       } else {
         hostFight = false;                                                        // guest OR unknown -> never flip (avoid desync)
@@ -91,6 +95,7 @@
 
   // 2. BattleSystem.Setup(withLogic, isMulti, usesBattleServer, ...): host runs the logic locally
   A.attach(base.add(0xf0a58c), { onEnter: function (a) {
+    bsObj = a[0];                                               // capture the BattleSystem instance for B5 results
     if (!hostFight) return;
     var solo = feat('coophostsolo', false);
     var was = 'withLogic=' + (a[1].toInt32() & 1) + ' isMulti=' + (a[2].toInt32() & 1) + ' usesBattleServer=' + (a[3].toInt32() & 1);
@@ -121,7 +126,14 @@
     Pyramid:35,PyramidFinish:36,Atb:37,Pause:38,Destroy:39,ChangeBrain:40,ChangeGear:41,BossSkill:42,Reinforcement:43,
     DuringPhaseAction:44,Escape:45,AtbChange:46,ChangeControlCharacter:47,ForceGaugeStart:48,ForceGaugeAddValue:49,
     ForceGaugeFinish:50,PhaseFinish:51,RelocationReady:52,CharacterControlType:53,RequsetSuccess:54,NotesCountSyncTime:55,
-    RequsetNext:56,TacticsSetWaitingTime:57,Reactive:58,SelfAttack:59 };
+    RequsetNext:56,TacticsSetWaitingTime:57,Reactive:58,SelfAttack:59,
+    // COMPLETE enum (0-80) for this build (4.0.10). The table used to stop at 59, so LB/cutscene types (SpecialGaugeChange,
+    // Pre/LegendarySkill, BattleTalk, …) fell to the get_CommandEntityType fallback and could be dropped on relay — that's
+    // why the host's limit break never reached the guest. Hardcoding the full enum makes the relay never miss a type.
+    PreNormalSkill:60,BattleTalkStart:61,BattleTalkEnd:62,SpecialGaugeChange:63,Duel:64,DuelFinish:65,FinalAttackSkill:66,
+    ForceDeath:67,CountDownSyncTime:68,Bleeding:69,PreLegendarySkill:70,LegendarySkill:71,LegendarySkillSync:72,
+    SelfAttackForLegendarySkill:73,PhaseTimerCancel:74,SpecialGaugeSync:75,HpGain:76,ApplyBoost:77,OverAccel:78,
+    ChainGaugeChange:79,NormalSkillSync:80 };
   var hub = null;
   A.attach(base.add(0xE990FC), { onEnter: function (a) { hub = a[0]; } });   // BattleHubClient.ConnectSession -> hub instance
 
@@ -156,11 +168,15 @@
   }
 
   var reqType = null, nSent = 0, nSkip = 0, sendErr = '';
+  var NO_RELAY = { 75: 1 }, nNoRel = 0;                                       // CommandEntityType -> skip (SpecialGaugeSync)
   function sendToHub(e) {
     try {
       if (!hub || !globalThis.__ffecHubSend) return;
       var ci = classInfo(e);
       if (ci.type === undefined || !ci.serFn) { if (nSkip++ < 20) clog('relay skip ' + ci.name + ' (type=' + ci.type + ' ser=' + !!ci.serFn + ')'); return; }
+      // 11-18 test: SpecialGaugeSync (75) reaches a guest right before a limit combo's SpecialSkill; the host has already
+      // spent the gauges, so the guest's gauges read empty and it drops the LB animation (damage still shows). Not relayed.
+      if (NO_RELAY[ci.type]) { if (nNoRel++ < 20) clog('not relayed: ' + ci.name + ' (type ' + ci.type + ')'); return; }
       var prm = ci.serFn(e, ci.serMi); if (!prm || prm.isNull()) return;
       if (!reqType) { reqType = globalThis.ffecR.type('Command.Battle.AddCommandRequest'); if (!reqType || reqType.isNull()) { if (nSkip++ < 3) clog('! relay: no AddCommandRequest type'); reqType = null; return; } }
       var req = globalThis.ffecR.create(reqType);
@@ -197,6 +213,7 @@
       var arr = a[1]; if (!arr || arr.isNull()) return;
       var types = arrTypes(arr), who = hostFight ? 'HOST' : 'guest';
       if (oacLog++ < 250) clog('OnAddCommands(' + who + ') got [' + arr.add(0x18).readU32() + '] ' + types.join(','));
+      if (hostFight && types.indexOf('VoteReady') >= 0 && globalThis.__ffecGuestReady) globalThis.__ffecGuestReady();   // guest loaded -> release held intro skip (B8)
       // Android echo-drop ONLY when we host AND are alone in the room (hub echoes our own sends back to us then)
       if (hostFight) {
         var ids = roomUids();
@@ -247,5 +264,166 @@
     clog('B3 armed (MULTI path: full user models so guests can act)');
   } catch (e) { clog('B3: ! SetupUserModels hook failed: ' + e); }
 
-  clog('ready (Milestone A + B1 relay + B3 guest users: host runs/relays the fight, guests get users)');
+  // ================= B4 — character OWNERSHIP remap (the guest-kill freeze fix) =================
+  // Android's finding: on the host, CharacterManager.CreatePlayer registers the GUEST's character under the HOST's id,
+  // so the guest can target (needs a user) but its attacks never run (the host thinks it owns the character). Fix: at
+  // CreatePlayer, replace battleUserId (a[1]) with the character's REAL owner, from the room's party-setting list.
+  // Chain: BattleServerProxy._partySettingInfo @0xA0 (reactive) -> get_Value -> PartyEquipSettingParameter
+  //   .partyEquipSettingInfoList @0x10 -> PartyEquipSettingInfo{battleUserId @0x10, battleCharacterInfoList @0x18}
+  //   -> BattleCharacterInfo.characterId @0x88. CreatePlayer 0xDD1844: a[1]=battleUserId, a[5]=parameterInfo(BCI),
+  //   uniqueId at sp+8 (iOS packs the int stack args: index sp+0, sameEnemyOrder sp+4, uniqueId sp+8).
+  var ownerSeq = [];                                            // [{uid:Int64, cid:Int64, used:bool}] in party order
+  function buildOwners() {
+    ownerSeq = [];
+    try {
+      var p = proxyNow(); if (!p) return;
+      var param = rpValue(p.add(0xA0).readPointer()); if (!param || param.isNull()) { clog('B4: no partySettingInfo'); return; }
+      var list = param.add(0x10).readPointer(); if (!list || list.isNull()) return;
+      var n = list.add(0x18).readU32(); if (n > 32) return;
+      for (var i = 0; i < n; i++) {
+        var pesi = list.add(0x20 + i * 8).readPointer(); if (pesi.isNull()) continue;
+        var uid = pesi.add(0x10).readS64(), bcis = pesi.add(0x18).readPointer(); if (bcis.isNull()) continue;
+        var m = bcis.add(0x18).readU32(); if (m > 32) continue;
+        for (var j = 0; j < m; j++) { var bci = bcis.add(0x20 + j * 8).readPointer(); if (bci.isNull()) continue; ownerSeq.push({ uid: uid, cid: bci.add(0x88).readS64(), used: false }); }
+      }
+      clog('B4 owners: ' + ownerSeq.map(function (o) { return o.cid + '->' + o.uid; }).join(', '));
+    } catch (e) { clog('B4: ! buildOwners: ' + e); }
+  }
+  globalThis.__ffecBuildOwners = buildOwners;                   // the scene hook calls this when it confirms we are host
+  try {
+    A.attach(base.add(0xDD1844), { onEnter: function (a) {       // CharacterManager.CreatePlayer(battleUserId, …, parameterInfo, …)
+      if (!hostFight) return;
+      try {
+        if (!ownerSeq.length) buildOwners();                     // lazy, in case CreatePlayer runs before the scene built it
+        var cid = a[5].add(0x88).readS64();                      // parameterInfo.characterId
+        var uniqueId = this.context.sp.add(8).readS32();         // iOS-packed stack arg
+        var owner = null;
+        if (uniqueId >= 1 && uniqueId <= ownerSeq.length && ownerSeq[uniqueId - 1].cid.equals(cid)) owner = ownerSeq[uniqueId - 1];
+        if (!owner) for (var i = 0; i < ownerSeq.length; i++) if (!ownerSeq[i].used && ownerSeq[i].cid.equals(cid)) { owner = ownerSeq[i]; break; }
+        if (owner) {
+          owner.used = true; owner.uniq = uniqueId;             // record uniqueId for B5 per-player score grouping
+          if (!a[1].equals(ptr(owner.uid))) { clog('B4: CreatePlayer cid ' + cid + ' uniq ' + uniqueId + ': owner ' + owner.uid + ' (was ' + a[1] + ') -> remapped'); a[1] = ptr(owner.uid); }
+          else clog('B4: CreatePlayer cid ' + cid + ' uniq ' + uniqueId + ': already owner ' + owner.uid);
+        } else clog('B4: CreatePlayer cid ' + cid + ' uniq ' + uniqueId + ': no owner match (a[1]=' + a[1] + ')');
+      } catch (e) { clog('B4: ! CreatePlayer: ' + e); }
+    } });
+    clog('B4 armed (CreatePlayer owner remap)');
+  } catch (e) { clog('B4: ! CreatePlayer hook failed: ' + e); }
+
+  // ================= B5 — results numbers (so the Battle Results screen isn't all zeros) =================
+  // Ported from the shipping Android mod (FF7EC-Reunion.apk assets/mods/ffec-mods.js sendResults). At BattleEnd the host
+  // posts a per-player numbers report as UpdateDebugInfo(-1267541849) JSON; Reunion's server reads it to fill in Total
+  // Damage + the contribution titles/rewards (same server path Android already uses). The game's own ToBattleInput can't
+  // run (stripped protobuf), so we read the BattleScore fields by offset. BattleScoreModel = BattleSystem @0x298.
+  // CreateTotalBattleScore() 0xe09788 (party), CreateTotalBattleScore(int[]) 0xe09a28 (per player's uniqueIds). Grouping
+  // reuses B4's ownerSeq (each entry's uniq recorded at CreatePlayer).
+  var createTotal0 = nf(0xe09788, P, [P, P]);                   // BattleScoreModel.CreateTotalBattleScore() -> BattleScore
+  var createTotalArr = nf(0xe09a28, P, [P, P, P]);              // CreateTotalBattleScore(int[] uniqueIdList)
+  // BattleScore field offsets -> BattleInput JSON names (aliases already resolved to the real field)
+  var SF = [['totalDamage', 0x58], ['totalHpHeal', 0x60], ['totalStatusConditionHealCount', 0x68], ['weakElementHitCount', 0x18],
+    ['notesBreakCount', 0x20], ['maxBlowDamage', 0x28], ['limitBreakCount', 0x70], ['limitComboCount', 0x78], ['totalAtbCost', 0x30],
+    ['totalTakenDamage', 0x40], ['deathCount', 0x48], ['tacticsSwitchingCount', 0x88], ['tacticsLevelMaxCount', 0x90],
+    ['buffSuccessCount', 0x98], ['buffOffsetCount', 0xA0], ['debuffSuccessCount', 0xA8], ['debuffOffsetCount', 0xB0],
+    ['statusConditionSuccessCount', 0xB8], ['phaseBreakCount', 0xE8], ['criticalHitCount', 0xF0]];
+  function scoreJson(s) {
+    if (!s || s.isNull()) return '{}';
+    var o = [];
+    for (var i = 0; i < SF.length; i++) { try { var v = Number(s.add(SF[i][1]).readS64()); if (v) o.push(JSON.stringify(SF[i][0]) + ':' + v); } catch (e) {} }
+    try { var ms = Math.round(s.add(0x38).readFloat() * 1000); if (ms > 0) o.push('"totalBattleMsec":' + ms); } catch (e) {}
+    return '{' + o.join(',') + '}';
+  }
+  var _strType = null;
+  function sendResults(resultStr) {
+    try {
+      var R = globalThis.ffecR;
+      if (!hub || !bsObj || bsObj.isNull() || !R) { clog('B5: no hub/battle/ffecR'); return; }
+      var sm = bsObj.add(0x298).readPointer(); if (!sm || sm.isNull()) { clog('B5: no score model'); return; }
+      var party = scoreJson(createTotal0(sm, NULL));
+      var byUser = {};                                          // owner uid -> [uniqueIds]
+      for (var i = 0; i < ownerSeq.length; i++) { var o = ownerSeq[i]; if (o.uniq == null) continue; var k = o.uid.toString(); if (!byUser[k]) byUser[k] = { uid: o.uid, u: [] }; byUser[k].u.push(o.uniq); }
+      var parts = [];
+      Object.keys(byUser).forEach(function (k) {
+        var us = byUser[k].u, arr = R.array('System.Int32', us.length);
+        for (var j = 0; j < us.length; j++) arr.add(0x20 + j * 4).writeS32(us[j]);   // il2cpp int[] elems @0x20, 4 bytes
+        parts.push(JSON.stringify(k) + ':' + scoreJson(createTotalArr(sm, arr, NULL)));
+      });
+      var payload = '{"coopResult":' + JSON.stringify(resultStr) + ',"party":' + party + ',"players":{' + parts.join(',') + '}}';
+      if (!_strType) _strType = R.type('System.String');
+      globalThis.__ffecHubSend(hub, -1267541849, _strType, R.sstr(payload), 'results');  // UpdateDebugInfo id (FNV)
+      clog('B5 results sent (' + Object.keys(byUser).length + ' players, ' + payload.length + ' chars): ' + payload.slice(0, 500));
+    } catch (e) { clog('B5: ! sendResults: ' + e); }
+  }
+  var resultsSent = false;
+  globalThis.__ffecResetResults = function () { resultsSent = false; };
+  try {
+    A.attach(base.add(0xd256e4), { onEnter: function (a) {       // CommandManager.Add(entity, …) — catch BattleEnd
+      if (!hostFight || resultsSent) return;
+      try {
+        var e = a[1]; if (!e || e.isNull()) return;
+        var nm = ''; try { nm = e.readPointer().add(0x10).readPointer().readUtf8String() || ''; } catch (x) {}
+        if (nm !== 'BattleEndCommandEntity') return;
+        resultsSent = true;
+        sendResults('Win');                                     // result type defaults to Win (server uses the numbers for titles)
+      } catch (e2) { clog('B5: ! BattleEnd catch: ' + e2); }
+    } });
+    clog('B5 armed (results numbers at BattleEnd)');
+  } catch (e) { clog('B5: ! CommandManager.Add hook failed: ' + e); }
+
+  // ================= B6 — enable RETRY on the host's results screen =================
+  // Android note: the results screen greys out Retry because the host's fight ended with usesBattleServer off and the
+  // proxy link cleared. When the room reaches End, restore BattleSystem.<UsesBattleServer>k__BackingField @0x252 = 1 and
+  // relink <BattleServerProxy>k__BackingField @0x318 if null. Trigger: BattleServerProxy.ReceivedPropertiesChange 0xe7bdf4
+  // (onLeave, after _roomStatus @0x70 updated); read status via ffecR get_Value (MultiRoomStatus enum, End=4).
+  var _gvInt = null, retryFixed = false;
+  globalThis.__ffecResetRetry = function () { retryFixed = false; };
+  try {
+    var _b6log = 0;
+    A.attach(base.add(0xe7bdf4), { onLeave: function () {
+      if (!hostFight || retryFixed || !feat('coopretry', true)) return;
+      try {
+        var p = proxyNow(); if (!p) return;
+        var rp = p.add(0x70).readPointer(); if (!rp || rp.isNull()) return;      // _roomStatus SemiReactiveProperty<MultiRoomStatus>
+        var status = rp.add(0x10).readS32();                                     // ReactiveProperty<T>.value (first instance field); MultiRoomStatus End=4
+        if (_b6log++ < 10) clog('B6: room status = ' + status);                  // verify the offset reads sane values (Battle=3, End=4, …)
+        if (status !== 4) return;
+        retryFixed = true;
+        if (bsObj && !bsObj.isNull()) {
+          bsObj.add(0x252).writeU8(1);                                           // UsesBattleServer -> 1
+          if (bsObj.add(0x318).readPointer().isNull()) bsObj.add(0x318).writePointer(p);   // relink proxy
+          clog('B6: room End -> UsesBattleServer=1 + proxy relinked (Retry enabled)');
+        } else clog('B6: room End but no bsObj to restore');
+      } catch (e) { clog('B6: ! ' + e); }
+    } });
+    clog('B6 armed (host Retry fix at room End)');
+  } catch (e) { clog('B6: ! ReceivedPropertiesChange hook failed: ' + e); }
+
+  // ================= B7 — keep the host's Retry BUTTON tappable =================
+  // B6 restores the battle-server flag (needed for the retry vote / next fight), but the results screen's countdown
+  // actively DISABLES the button via SetEnabledPlayAgainButton(false). Force it back to true while we host a co-op room,
+  // right after the button is shown. View methods: SetActivePlayAgainButton 0x103F878, SetEnabledPlayAgainButton 0x103F81C.
+  var _playAgainShownAt = 0, _b7log = 0;
+  try {
+    A.attach(base.add(0x103F878), { onEnter: function (a) {      // SetActivePlayAgainButton(bool) — button shown
+      try { if (a[1].toInt32() & 1) _playAgainShownAt = Date.now(); } catch (e) {}
+    } });
+    A.attach(base.add(0x103F81C), { onEnter: function (a) {      // SetEnabledPlayAgainButton(bool) — countdown disables it
+      try {
+        var val = a[1].toInt32() & 1;
+        if (_b7log++ < 12) clog('B7: SetEnabledPlayAgainButton ' + val);
+        if (!hostFight || val || !feat('coopretry', true)) return;             // only force when hosting and something is disabling
+        if (Date.now() - _playAgainShownAt > 3000) return;                     // only right after the button appears
+        var ids = roomUids(); if (!ids || ids.length <= 1) return;             // only a real co-op room
+        a[1] = ptr(1);
+        clog('B7: forced Retry button enabled (was being disabled)');
+      } catch (e) { clog('B7: ! ' + e); }
+    } });
+    clog('B7 armed (keep host Retry button tappable)');
+  } catch (e) { clog('B7: ! PlayAgainButton hooks failed: ' + e); }
+
+  // (B8 intro-skip sync: parked — 0xf137c8 is the LB/summon cutscene skip, NOT the battle intro. The real intro-skip
+  //  method + its relayed signal still need to be found. globalThis.__ffecGuestReady/__ffecResetReady kept as no-ops.)
+  globalThis.__ffecResetReady = function () {};
+  globalThis.__ffecGuestReady = function () {};
+
+  clog('ready (A + B1 + B3 + B4 + B5 + B6 + B7: full co-op fight, results, and host retry)');
 })();
