@@ -39,7 +39,10 @@
   // managed string (no stripped il2cpp_string_new): same trick as the adapter / coophost
   var _strc = {};
   function sstr(j) {
-    if (_strc[j]) return _strc[j];
+    // a cached managed string has no GC handle: once collected its memory is reused, so reuse it only while it still
+    // reads back as the same text (a stale one made GetMethod("get_Instance") answer null, 11-18)
+    var c0 = _strc[j];
+    if (c0) { try { if (c0.add(0x10).readS32() === j.length && c0.add(0x14).readUtf16String(j.length) === j) return c0; } catch (e) {} delete _strc[j]; }
     var o = null;
     for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = charToStr(c, NULL); o = o ? concat(o, one, NULL) : one; }
     return (_strc[j] = o);

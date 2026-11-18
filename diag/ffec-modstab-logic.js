@@ -47,12 +47,36 @@
     { key: 'fastdl', title: 'Downloads', label: 'Fast downloads',
       desc: 'Up to 32 downloads at once instead of 8 while the game starts up. From the next time the game starts.' },
     { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
-      desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' }
+      desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' },
+    { key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
+      desc: 'Story text types three times as fast.' },
+    { key: 'storyskip', title: 'Scenes', sub: true, label: 'Auto-skip story scenes', def: false,
+      desc: 'Story scenes and battle dialogue skip on their own where the game offers SKIP.' },
+    { key: 'storychoice', title: 'Scenes', sub: true, label: 'Random story choices', def: false,
+      desc: 'A story choice window gets one of its choices picked at random.' },
+    // one key, two switches: "storyretry" is "retry", "quit" or "ask" (both off). key=value rows: see isOn / saveItem
+    { key: 'storyretry=retry', title: 'Story Battles', label: 'Lost a story battle: Retry', def: false, excl: 'storyretry=quit',
+      desc: 'The "Retry?" box after losing a story battle answers Retry by itself.' },
+    { key: 'storyretry=quit', title: 'Story Battles', sub: true, label: 'Lost a story battle: Quit', def: false, excl: 'storyretry=retry',
+      desc: 'Or answers Quit. Only one of these two can be on; both off: the game asks as usual.' },
+    { key: 'dungeonspeed', title: 'Story Battles', sub: true, label: 'Dungeon speed in story dungeons', def: false,
+      desc: "The game's Dungeon Movement Speed setting works in story dungeons too, while you have the controls." },
+    { key: 'chapternames', title: 'Story Screen', label: 'Show chapter names', def: false,
+      desc: 'Chapter names in the Story chapter list.' },
+    { key: 'storyheading', title: 'Story Screen', sub: true, label: 'Title name as the Story heading', def: false,
+      desc: "The Story screen's heading shows the title's name (from the next time the screen opens)." }
   ];
   function readFeat() { try { return JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) { return {}; } }
   function writeFeat(k, v) { var j = readFeat(); if (j[k] === v) return; j[k] = v; try { var f = new File(FF, 'w'); f.write(JSON.stringify(j, null, 2)); f.close(); mlog(k + ' -> ' + v); } catch (e) { mlog('write: ' + e); }
     if (globalThis.ffecOnFlag) try { globalThis.ffecOnFlag(k, v); } catch (e) { mlog('onFlag ' + k + ': ' + e); } }
-  function isOn(j, it) { return it.def === false ? j[it.key] === true : j[it.key] !== false; }
+  // a switch's saved state; a key=value row is on while the key holds that value
+  function isOn(j, it) { var kv = it.key.split('='); if (kv.length === 2) return j[kv[0]] === kv[1]; return it.def === false ? j[it.key] === true : j[it.key] !== false; }
+  // a switch flipped: a key=value row writes its value when on, and "ask" when off (only if it still held its value)
+  function saveItem(k, v) {
+    var kv = k.split('='); if (kv.length !== 2) return writeFeat(k, v);
+    if (v) return writeFeat(kv[0], kv[1]);
+    if (readFeat()[kv[0]] === kv[1]) writeFeat(kv[0], 'ask');
+  }
 
   // ---- native calls (instance: this, ...args, MI; statics this-less) ----
   function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
@@ -400,14 +424,14 @@
     var it = ITEMS.filter(function (x) { return x.key === k; })[0], v = (a[1].toInt32() & 1) === 1;
     if (v && it.excl) {
       var others = [it.excl];
-      others.forEach(function (x) { writeFeat(x, false); });
+      others.forEach(function (x) { if (x.split('=').length !== 2) writeFeat(x, false); });   // a key=value partner shares the key: saveItem below overwrites it
       Object.keys(ours).forEach(function (pk) { ours[pk].list.forEach(function (x) {
         if (others.indexOf(x.it.key) < 0 || !x.sw) return;
         syncing = true; try { F.swState(x.sw, 0, 0, NULL); } catch (e) { mlog('excl: ' + e); } finally { syncing = false; }
       }); });
       mlog(k + ' on - ' + others.join(', ') + ' turned off');
     }
-    writeFeat(k, v);
+    saveItem(k, v);
   } });
   mlog('mods-tab ready (' + ITEMS.length + ' items incl. turbo slider) - close & reopen Settings, tap Mods');
 })();
