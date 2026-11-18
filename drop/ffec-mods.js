@@ -4130,6 +4130,99 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
   globalThis.__ffecResetReady = function () {};
   globalThis.__ffecGuestReady = function () {};
 
-  clog('ready (A + B1 + B3 + B4 + B5 + B6 + B7: full co-op fight, results, and host retry)');
+  // ================= B9 — no speed button on the host =================
+  // 11-18 (same fix on Android and PC): a server-run co-op fight has no speed button; the host's fight, with its battle
+  // server off, got one, on top of the co-op chat button. HUD.<SetupAsync>d__83 is a struct state machine: MoveNext
+  // (0xF59EC8) gets its unboxed data; <>1__state @0x0, canChangeBattleSpeed @0x38. Cleared before the first step.
+  // "coophostspeed": true keeps the button.
+  try {
+    A.attach(base.add(0xF59EC8), { onEnter: function (a) {
+      try {
+        if (!hostFight || feat('coophostspeed', false)) return;
+        if (a[0].readS32() !== -1 || a[0].add(0x38).readU8() === 0) return;
+        a[0].add(0x38).writeU8(0);
+        clog('B9: speed button hidden (hosting)');
+      } catch (e) { clog('B9: ! ' + e); }
+    } });
+    clog('B9 armed (no speed button on the host)');
+  } catch (e) { clog('B9: ! HUD.SetupAsync hook failed: ' + e); }
+
+  // ================= B10 — guests can change stance =================
+  // 11-18 (same fix on Android and PC): TacticsCommandEntity.CheckCancel (0xD690F4) drops a stance change unless its
+  // character is the *current* control character (ICharacter slot 14, Character 0xC666B0 / PlainCharacter 0xC8FE18 =
+  // BattleSystem.IsControlCharacter(this, GetCurrentUserModel())), and "current" is this device's own player: on the
+  // host a guest's character never is, so every guest stance change was dropped. While the host checks a guest's
+  // stance command (CommandEntity.BattleUserId @0x28 not mine), that question is answered for the guest (its game only
+  // sends it for the character it controls); the other checks (gauge: TacticsModel.CanChangeTactics 0xE6CBEC, alive)
+  // stay the game's. "coopstance": false turns this off.
+  try {
+    var b10 = null, b10n = 0, b10me = null;
+    A.attach(base.add(0xD690F4), {
+      onEnter: function (a) {
+        b10 = null;
+        if (!hostFight || !feat('coopstance', true)) return;
+        if (b10me === null) b10me = myUid();
+        var bu = a[0].add(0x28).readS64();
+        if (b10me === null || bu.equals(b10me) || bu.equals(int64(0)) || bu.equals(int64(-1))) return;
+        b10 = { bu: bu.toString(), ctl: null, can: null };
+      },
+      onLeave: function (r) {
+        var c = b10; b10 = null;
+        if (!c || b10n >= 30) return;
+        b10n++;
+        clog('B10: guest stance change from ' + c.bu + ': ' + ((r.toInt32() & 1) ? 'still refused' : 'allowed') +
+          ' (control check ' + (c.ctl === null ? 'not asked' : c.ctl ? 'answered yes for the guest' : 'yes') + ', gauge ready ' + (c.can === null ? '?' : c.can) + ')');
+      }
+    });
+    [0xC666B0, 0xC8FE18].forEach(function (rva) {
+      A.attach(base.add(rva), { onLeave: function (r) {
+        if (!b10) return;
+        if (r.toInt32() & 1) { if (b10.ctl === null) b10.ctl = false; return; }
+        r.replace(ptr(1)); b10.ctl = true;
+      } });
+    });
+    A.attach(base.add(0xE6CBEC), { onLeave: function (r) { if (b10) b10.can = !!(r.toInt32() & 1); } });
+    A.attach(base.add(0x10d9410), { onEnter: function () { b10n = 0; b10me = null; } });
+    clog('B10 armed (guest stance changes reach the host fight)');
+  } catch (e) { clog('B10: ! stance hooks failed: ' + e); }
+
+  // ================= B11 — a guest that loads late still skips the intro =================
+  // 11-18 (same fix on Android and PC): the intro-skip vote (VoteType.WaveEnterCutsceneSkip = 4) closes on the first
+  // player's skip and VoteModel.OnVoteFinish (0xE75D40) then deletes it. A guest whose intro starts after that waits for
+  // a vote that no longer exists: it plays the whole intro and its own skip does nothing. The finished vote is
+  // remembered; when this device's intro starts (CutsceneSkipperPresenter.Begin 0xFBB4E8) or its skip is tapped
+  // (<Awake>b__14_1 0xFBB9EC) after it, the vote is made (OnVoteStart 0xE75AB4) and finished again locally on the main
+  // thread, so the intro skips. "coopskiplate": false turns this off.
+  try {
+    var vStart = nf(0xE75AB4, 'void', [P, 'int', 'int64', 'int', P]), vFinish = nf(0xE75D40, 'void', [P, 'int', 'int64', 'int64', P]);
+    var b11 = null, b11busy = false;
+    // the vote alone didn't end the intro (11-18 test): Command.Cutscene.CutsceneManager.Stop (0x7075B8) also stops the
+    // intro cutscene, as the skip does; the instance comes from its PlayAsync (0x707184) / PlayHoldAsync (0x7072EC).
+    var cmStop = nf(0x7075B8, 'void', [P, P]), cmInst = null;
+    [0x707184, 0x7072EC].forEach(function (rva) { A.attach(base.add(rva), { onEnter: function (a) { cmInst = a[0]; } }); });
+    A.attach(base.add(0x10d9410), { onEnter: function () { b11 = null; } });
+    A.attach(base.add(0xE75D40), { onEnter: function (a) {
+      if (b11busy || a[1].toInt32() !== 4) return;
+      b11 = { vm: a[0], key: int64(a[2].toString()), result: int64(a[3].toString()), at: Date.now(), used: false, tapped: false };
+    } });
+    var b11go = function (why) {
+      var R = globalThis.ffecR;
+      if (!b11 || b11.used || Date.now() - b11.at > 60000 || !R || !feat('coopskiplate', true)) return;
+      b11.used = true;
+      var d = b11;
+      R.onMain(function () {
+        var ids = roomUids(); if (!ids || ids.length < 2) return;
+        b11busy = true;
+        try { vStart(d.vm, 4, d.key, 0, NULL); vFinish(d.vm, 4, d.key, d.result, NULL); if (cmInst) cmStop(cmInst, NULL); clog('B11: intro skipped here too (' + why + ': the skip vote had closed ' + (Date.now() - d.at) + ' ms earlier' + (cmInst ? ', intro cutscene stopped)' : ', ! no cutscene to stop)')); }
+        catch (e) { clog('B11: ! ' + e); }
+        b11busy = false;
+      });
+    };
+    A.attach(base.add(0xFBB4E8), { onEnter: function () { if (b11 && !b11.used) setTimeout(function () { b11go('intro began late'); }, 700); } });
+    A.attach(base.add(0xFBB9EC), { onLeave: function () { if (b11 && b11.used && !b11.tapped) { b11.tapped = true; b11.used = false; } b11go('skip tapped late'); } });
+    clog('B11 armed (late guest still skips the intro)');
+  } catch (e) { clog('B11: ! late-skip hooks failed: ' + e); }
+
+  clog('ready (A + B1 + B3 + B4 + B5 + B6 + B7 + B9 + B10 + B11: full co-op fight, results, host retry, no host speed button, guest stance, late intro skip)');
 })();
 
