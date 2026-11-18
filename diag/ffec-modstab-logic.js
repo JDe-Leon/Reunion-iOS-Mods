@@ -79,6 +79,17 @@
     if (v) return writeFeat(kv[0], kv[1]);
     if (readFeat()[kv[0]] === kv[1]) writeFeat(kv[0], 'ask');
   }
+  // the Menu window's "Reunion Mods" buttons (as Android 1.9); each opens Settings with only the rows whose title is listed
+  var GROUPS = [
+    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge'] },
+    { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
+    { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
+    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste'] }
+  ];
+  var YELLOW = 'img_ui_common_btn_positive_yellow';
+  function inGroup(it, g) { return GROUPS.some(function (x) { return x.name === g && x.titles.indexOf(it.title) >= 0; }); }
+  // win: the group the open Settings window shows (null: the whole Mods tab); pend: a group button just tapped
+  var win = null, pend = null, pendAt = 0, titled = false, titleAt = 0, keepArr = [];
 
   // ---- native calls (instance: this, ...args, MI; statics this-less) ----
   function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
@@ -104,7 +115,15 @@
     pos: nf(0x706f694, V3, [P, P]), lossy: nf(0x7071c24, V3, [P, P]), pivot: nf(0x706e1d8, V2, [P, P]),
     lePref: nf(0x7292b20, 'void', [P, 'float', P]), leMinH: nf(0x7292a00, 'float', [P, P]), leSetMin: nf(0x7292a08, 'void', [P, 'float', P]),
     rebuild: nf(0x7293888, 'void', [P, P]),            // LayoutRebuilder.ForceRebuildLayoutImmediate  static
-    srContent: nf(0x729d6f4, P, [P, P])
+    srContent: nf(0x729d6f4, P, [P, P]),
+    gcic: nf(0x7060f34, P, [P, P, 'bool', P]),         // GameObject.GetComponentsInChildren(Type, bool)
+    setSib: nf(0x7071a00, 'void', [P, 'int', P]),      // Transform.SetSiblingIndex
+    destroy: nf(0x7067114, 'void', [P, P]),            // Object.Destroy  static
+    getSprite: nf(0x7155980, P, [P, P]), setSprite: nf(0x714c96c, 'void', [P, P, P]),   // Image.sprite
+    findAll: nf(0x705f370, P, [P, P]),                 // Resources.FindObjectsOfTypeAll(Type)  static
+    getText: nf(0x6fa01d4, P, [P, P]),                 // TMP_Text.get_text
+    lgPrefH: nf(0x7292eb0, 'float', [P, P]),           // LayoutGroup.get_preferredHeight
+    badge: nf(0x1fab164, 'void', [P, 'bool', 'bool', P])   // BadgeTintButton.SetBadgeEnabled
   };
   function ok(p) { return !!p && !p.isNull(); }
   function sstr(j) { var o = null; for (var i = 0; i < j.length; i++) { var c = Memory.alloc(2); c.writeU16(j.charCodeAt(i)); var one = F.toStr(c, NULL); o = o ? F.concat(o, one, NULL) : one; } return o; }
@@ -136,14 +155,30 @@
     mlog('tabs -> ' + JSON.stringify(v));
   }
   var pres = null, page = null, want = false, ours = {}, switches = {}, syncing = false, modsOn = false, leaveAt = 0, fitAt = 0, fixes = 0;
+  // opened from a Menu group button: the window's tab list is just MODS (a new array; the game's own one is left alone)
+  function onlyMods(h) {
+    var n = h.add(0x18).readU32(), d = h.add(0x20), hasGame = false;
+    for (var i = 0; i < n; i++) { var x = d.add(i * 4).readS32(); if (x === MODS && n === 1) return null; if (x === GAME) hasGame = true; }
+    if (!hasGame) return null;
+    var R = globalThis.ffecR; if (!R) return null;
+    var arr = R.array(R.type('Command.OutGame.Option.OptionContentType'), 1); if (!ok(arr)) return null;
+    arr.add(0x20).writeS32(MODS);
+    keepArr.push(arr); if (keepArr.length > 8) keepArr.shift();
+    return arr;
+  }
   [0x1705434, 0x170612c].forEach(function (r, i) { HOOK.attach(base.add(r), { onEnter: function (a) {
-    try { rewrite(a[1]); } catch (e) { mlog('rewrite err ' + e); }
     if (i === 0) { want = false; modsOn = false; page = null; volTpl = null; }
+    // a group button tapped just now: whichever of Setup / Refresh the window runs first (a window opened again
+    // runs only Refresh) takes the group; Setup with no tap is the plain Settings window
+    if (pend && Date.now() - pendAt < 5000) { win = pend; pend = null; titled = false; mlog('Settings opened for group ' + win + ' (' + (i ? 'Refresh' : 'Setup') + ')'); }
+    else if (i === 0) win = null;
+    if (win) { try { var b = onlyMods(a[1]); if (b) { a[1] = b; if (i === 0) mlog('tabs -> [MODS] (' + win + ')'); return; } } catch (e) { mlog('group tabs: ' + (e.stack || e)); } }
+    try { rewrite(a[1]); } catch (e) { mlog('rewrite err ' + e); }
   } }); });
   var stAddr = base.add(0x170140c), stOrig = new NativeFunction(stAddr, 'void', [P, 'int', P]);
   HOOK.replace(stAddr, new NativeCallback(function (self, type, mi) {
     if (type !== MODS) { stOrig(self, type, mi); return; }
-    try { F.setText(self.add(0x20).readPointer(), sstr('Mods'), NULL); } catch (e) { mlog('label err ' + e); }
+    try { F.setText(self.add(0x20).readPointer(), sstr(win || 'Mods'), NULL); } catch (e) { mlog('label err ' + e); }
   }, 'void', [P, 'int', P]));
   HOOK.attach(base.add(0x1705dec), { onEnter: function (a) { if (a[3].toInt32() === MODS) a[3] = ptr(GAME); } });
   HOOK.attach(base.add(0x170c26c), { onEnter: function (a) {
@@ -221,7 +256,7 @@
     var tpl = child(pg, 'pfb_out_game_option_section_weapon'); if (!tpl) { mlog('no section to copy'); return null; }
     try { measureRef(pg); } catch (e) { mlog('gaps ref: ' + e); }
     var list = [];
-    ITEMS.forEach(function (it) {
+    ITEMS.filter(function (it) { return !win || inGroup(it, win); }).forEach(function (it) {
       if (it.kind === 'stepper') {
         try { var ms = makeStepper(pg, it); if (ms) { setText(child(ms.t, TITLE), it.title); setText(child(ms.t, NAME), it.label); setText(child(ms.t, DESC), it.desc); list.push({ t: ms.t, go: goOf(ms.t), sw: null, it: it, al: ms.al }); } }
         catch (e) { mlog('stepper ' + it.key + ': ' + (e.stack || e)); }
@@ -355,8 +390,25 @@
     var content = F.srContent(sr, NULL); if (!alive(content)) return;
     for (var t = page, n = 0; ok(t) && n < 8; t = F.parent(t, NULL), n++) { try { F.rebuild(t, NULL); } catch (e) {} if (t.equals(content)) break; }
     var need = 0; kids(page).forEach(function (k) { if (F.activeSelf(goOf(k), NULL)) need += rectH(k); });
-    need = Math.max(need, rectH(page));
     var have = rectH(content);
+    // a group window: the content keeps the hidden Game page's height -> cut to our rows (never shorter than the view)
+    if (win && need > 0) {
+      var vp = 0; try { vp = rectH(F.parent(content, NULL)); } catch (e) {}
+      // the rows' own heights miss the gaps between them: measured from the content's top to the last row's bottom
+      try {
+        var low = null; kids(page).forEach(function (k) { if (!F.activeSelf(goOf(k), NULL)) return; var b = wTop(k) - rectH(k) * F.lossy(k, NULL)[1]; if (low === null || b < low) low = b; });
+        if (low !== null) { var span = (wTop(content) - low) / F.lossy(content, NULL)[1]; if (span > need) need = span; }
+      } catch (e) { mlog('fit span: ' + e); }
+      var want2 = Math.max(need + 40, vp);
+      if (have > want2 + 1) {
+        var sd0 = F.getSD(content, NULL); if (!grown) grown = { content: content, y: sd0[1] };
+        F.setSD(content, [sd0[0], sd0[1] - (have - want2)], NULL);
+        try { var ap0 = F.getAP(content, NULL); F.setAP(content, [ap0[0], 0], NULL); } catch (e) {}
+        mlog('fit: content ' + Math.round(have) + ' -> ' + Math.round(rectH(content)) + ' (rows ' + Math.round(need) + ', view ' + Math.round(vp) + ')');
+        return;
+      }
+    }
+    need = Math.max(need, rectH(page));
     if (need > 0 && have < need + 40) {
       var sd = F.getSD(content, NULL); if (!grown) grown = { content: content, y: sd[1] };
       F.setSD(content, [sd[0], sd[1] + (need - have) + 40], NULL);
@@ -393,15 +445,19 @@
   }
 
   HOOK.attach(base.add(0x1705c44), { onEnter: function (a) {          // ActivateContentAsync(ct, type, ...)
-    var type = a[2].toInt32(), mods = type === MODS;
+    var type = a[2].toInt32(), mods = type === MODS || (!!win && type === GAME);
     pres = a[0];
+    if (win && !titled) titleAt = Date.now() + 60;
     if (mods) a[2] = ptr(GAME);
     want = mods;
     if (mods || type === GAME) { leaveAt = 0; try { show(mods); } catch (e) { mlog('show: ' + (e.stack || e)); } }
     else leaveAt = Date.now() + 400;                                         // other tab: put Game back once it's off screen
   } });
   [0x1704e1c, 0x1704c14].forEach(function (r) {                              // ModalWillCloseAsync / OnDestroyInternal
-    HOOK.attach(base.add(r), { onEnter: function () { want = false; modsOn = false; pres = null; page = null; ours = {}; switches = {}; steppers = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
+    HOOK.attach(base.add(r), { onEnter: function () {
+      // the window may be opened again later (Refresh only): put the Game page back and take our rows away first
+      try { show(false); Object.keys(ours).forEach(function (k) { ours[k].list.forEach(function (x) { if (alive(x.go)) F.destroy(x.go, NULL); }); }); } catch (e) { mlog('close: ' + e); }
+      want = false; modsOn = false; win = null; titled = false; titleAt = 0; pres = null; page = null; ours = {}; switches = {}; steppers = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
   });
 
   // main-thread pump (every frame; cheap when idle)
@@ -413,6 +469,7 @@
       if (leaveAt && now >= leaveAt) { leaveAt = 0; if (!want) show(false); }
       if (fitAt && now >= fitAt) { fitAt = 0; fitContent(); }
       if (lateAt && now >= lateAt) { lateAt = 0; if (lateSt) stepperShow(lateSt, true); }
+      if (titleAt && now >= titleAt) { titleAt = 0; try { retitle(); } catch (e) { mlog('title: ' + e); } }
       if (want) {
         Object.keys(ours).forEach(function (k) { var o = ours[k]; if (o.resyncAt && now >= o.resyncAt) { o.resyncAt = 0; syncing = true; try { syncSwitches(o); } finally { syncing = false; } } });
         if (now - lastKeep > 250) { lastKeep = now; show(true, true); }
@@ -435,5 +492,140 @@
     }
     saveItem(k, v);
   } });
+  // ================= Menu window: a "Reunion Mods" section, one button per group (Android 1.9's menu_mods) =================
+  var TY = {};
+  function ty(n) { if (!TY[n]) TY[n] = globalThis.ffecR.type(n); return TY[n]; }
+  function arrList(a) { var o = []; if (!ok(a)) return o; var n = a.add(0x18).readU32(); for (var i = 0; i < n; i++) o.push(a.add(0x20 + i * 8).readPointer()); return o; }
+  function inKids(t, typeName) { return arrList(F.gcic(goOf(t), ty(typeName), 1, NULL)); }
+  var TMPT = 'TMPro.TMP_Text, Unity.TextMeshPro', ADAPT = 'Command.UI.TextMeshProLocalizeTextAdapter';
+  function tmText(tm) { try { return il2.readStr(F.getText(tm, NULL)) || ''; } catch (e) { return ''; } }
+  function tmSet(tm, s) { var ad = comp(tm, 'TextMeshProLocalizeTextAdapter'); if (ad) F.enabled(ad, 0, NULL); F.setText(tm, sstr(s), NULL); }
+  // the Settings window's "Settings" title says the group instead
+  function retitle() {
+    if (titled || !win || !alive(pres)) return;
+    var tms = inKids(pres, TMPT);
+    for (var i = 0; i < tms.length; i++) {
+      var s = tmText(tms[i]); if (s !== 'Settings' && s !== '設定') continue;
+      tmSet(tms[i], 'Reunion Mods: ' + win); titled = true; mlog('title -> Reunion Mods: ' + win); return;
+    }
+    mlog('title: no "Settings" text (' + tms.length + ' texts)');
+  }
+
+  var CONTENT = 'pfb_out_game_design_modal/pfb_out_game_layout_base_modal/Layout/ContentArea/pfb_out_game_parts_scroll_view/ScrollView/Viewport/Content';
+  var menuV = null, menuGroup = null, menuBtns = {}, menuTap = null, menuTapAt = 0, menuTry = 0, menuLogs = 0, yellow = null;
+  function menuOk(gt) {
+    try {
+      var h = inKids(F.child(gt, 0, NULL), TMPT); if (!h.length || tmText(h[0]) !== 'Reunion Mods') return false;
+      var t2 = inKids(F.child(gt, 1, NULL), TMPT);
+      for (var i = 0; i < t2.length; i++) if (tmText(t2[i]) === GROUPS[0].name) return true;
+      return false;
+    } catch (e) { return true; }
+  }
+  function gridPrefH(grid) { F.rebuild(grid, NULL); var g = comp(grid, 'GridLayoutGroup'); return g ? F.lgPrefH(g, NULL) : -1; }
+  function addMenu(v) {
+    if (!alive(v)) return false;
+    var content = child(F.tr(v, NULL), CONTENT);
+    if (!content) { mlog('menu: no Content'); return true; }
+    var old = child(content, 'ffec-mods-group');
+    if (old) {
+      if (menuGroup && old.equals(menuGroup) && menuOk(old)) return true;
+      var og = goOf(old); F.active(og, 0, NULL); F.setName(og, sstr('ffec-mods-group-old'), NULL); F.destroy(og, NULL);
+      mlog('menu: replaced a section the Menu had rewritten');
+    }
+    var tpl = child(content, 'pfb_out_game_modal_global_menu_group_mission') || F.child(content, 0, NULL);
+    var h0 = rectH(tpl), p0 = -1; try { p0 = gridPrefH(F.child(tpl, 1, NULL)); } catch (e) {}
+    var gt = F.inst(tpl, content, NULL), g = goOf(gt);
+    F.setName(g, sstr('ffec-mods-group'), NULL); menuGroup = gt;
+    // last, not first (as Reunion PC since 11-17: at the top it pushed the starter-quest guide's Wallpaper button below the locked scroll)
+    F.setSib(gt, F.nChild(content, NULL) - 1, NULL);
+    inKids(gt, ADAPT).forEach(function (x) { F.enabled(x, 0, NULL); });
+    var hd = inKids(F.child(gt, 0, NULL), TMPT); if (hd.length) F.setText(hd[0], sstr('Reunion Mods'), NULL);
+    var grid = F.child(gt, 1, NULL), tb = null, ks = kids(grid);
+    ks.forEach(function (k) { if (!tb && F.activeSelf(goOf(k), NULL)) tb = k; });
+    if (!tb) { mlog('menu: no button to copy'); return true; }
+    ks.forEach(function (k) { if (k.equals(tb)) return; var go = goOf(k); F.active(go, 0, NULL); F.destroy(go, NULL); });
+    menuBtns = {};
+    // icons borrowed from the Menu's own buttons; the yellow button background looked up among the loaded sprites
+    var icons = {};
+    try {
+      inKids(content, 'UnityEngine.UI.Image, UnityEngine.UI').forEach(function (im) {
+        var sp = F.getSprite(im, NULL); if (!ok(sp)) return; var n = nm(sp); if (n.indexOf('img_ui_common_icon_') === 0) icons[n] = sp;
+      });
+      if (!alive(yellow)) {
+        yellow = null; var t0 = Date.now(), all = arrList(F.findAll(ty('UnityEngine.Sprite, UnityEngine.CoreModule'), NULL));
+        for (var q = 0; q < all.length && !yellow; q++) if (nm(all[q]) === YELLOW) yellow = all[q];
+        mlog('menu: yellow button ' + (yellow ? 'found' : 'NOT loaded') + ' in ' + (Date.now() - t0) + ' ms (' + all.length + ' sprites); icons ' + Object.keys(icons).join(', '));
+      }
+    } catch (e) { mlog('menu: icons: ' + (e.stack || e)); }
+    GROUPS.forEach(function (gr, i) {
+      var bt = i === 0 ? tb : F.inst(tb, grid, NULL), bgo = goOf(bt);
+      F.setName(bgo, sstr('ffec-mods-' + gr.name), NULL);
+      try {
+        var got = false;
+        inKids(bt, 'UnityEngine.UI.Image, UnityEngine.UI').forEach(function (im) {
+          var sp = F.getSprite(im, NULL); if (!ok(sp)) return; var on = nm(goOf(im));
+          if (on === 'Bg') { if (yellow) F.setSprite(im, yellow, NULL); }
+          else if (on === 'Icon' && nm(sp) !== 'img_ui_common_icon_caution' && icons[gr.icon]) { F.setSprite(im, icons[gr.icon], NULL); got = true; }
+        });
+        if (!got) mlog('menu: no icon for ' + gr.name + ' (' + gr.icon + ')');
+      } catch (e) { mlog('menu: style ' + gr.name + ': ' + e); }
+      try { inKids(bt, 'Command.OutGame.Home.BadgeTintButton').forEach(function (b) { F.badge(b, 0, 0, NULL); }); } catch (e) {}
+      var bs = inKids(bt, 'Command.UI.SingleTapButton');
+      bs.forEach(function (b) { menuBtns[b.toString()] = gr.name; var tx = b.add(0x130).readPointer(); if (alive(tx)) tmSet(tx, gr.name); });
+      if (!bs.length) { var t2 = inKids(bt, TMPT); if (t2.length) tmSet(t2[0], gr.name); }
+    });
+    // the copy was as tall as the Missions buttons: made as tall as ours
+    var p1 = -1; try { p1 = gridPrefH(grid); } catch (e) {}
+    if (p0 > 0 && p1 > 0) {
+      var h1 = h0 - (p0 - p1); setH(comp(gt, 'LayoutElement'), h1);
+      var sd = F.getSD(gt, NULL); F.setSD(gt, [sd[0], sd[1] - (p0 - p1)], NULL);
+    }
+    try { F.rebuild(content, NULL); } catch (e) {}
+    mlog('menu: Mods section added (' + GROUPS.length + ' buttons; height ' + Math.round(h0) + ', grid ' + Math.round(p0) + ' -> ' + Math.round(p1) + ')');
+    return true;
+  }
+  // a group button: remember the group, then raise the Menu's own "button clicked" event with the Settings button's
+  // type, exactly as Android's and Reunion PC's menu_mods do. It is raised from a REPLACEMENT of OnPointerClick (the
+  // game's own call), never from a hook callback or the PerformUpdate pump: Frida fires no hooks for code run inside a
+  // callback, so once the Settings window was cached (set up synchronously inside our call) its SetupOptionView hook
+  // never saw it - "only the first group opens" (11-18; see CLAUDE.md).
+  var menuP = null, onNext = null, lastTap = 0;
+  function openGroup(gname) {
+    if (Date.now() - lastTap < 700) return; lastTap = Date.now();
+    if (!alive(menuV)) { mlog('menu: view gone'); return; }
+    var infos = arrList(menuV.add(0x18).readPointer()), val = null;
+    infos.forEach(function (inf) { if (!ok(inf)) return; var bt = inf.add(0x18).readPointer(); if (alive(bt) && nm(goOf(bt)) === 'SettingButton') val = inf.add(0x20).readS32(); });
+    if (val === null) { val = 3; mlog('menu: no SettingButton by name - Settings type 3'); }
+    var subj = menuV.add(0xa0).readPointer(); if (!ok(subj)) { mlog('menu: no button event'); return; }
+    var R = globalThis.ffecR;
+    if (!onNext) onNext = R.method(R.typeOf(subj), 'OnNext', R.BF.InstAll, { ret: 'void', args: ['int'] });
+    pend = gname; pendAt = Date.now();
+    onNext.call(subj, val);
+    mlog('menu: ' + gname + ' opened (Settings type ' + val + ')');
+  }
+  var clickAddr = base.add(0x8f27fc), clickOrig = new NativeFunction(clickAddr, 'void', [P, P, P]);   // SingleTapButton.OnPointerClick
+  HOOK.replace(clickAddr, new NativeCallback(function (self, ped, mi) {
+    clickOrig(self, ped, mi);
+    var g = menuBtns[self.toString()];
+    if (g) try { openGroup(g); } catch (e) { mlog('menu open: ' + (e.stack || e)); }
+  }, 'void', [P, P, P]));
+  HOOK.attach(base.add(0x1588c08), { onEnter: function (a) { this.v = a[0]; }, onLeave: function () {   // GlobalMenuModalView.Setup
+    menuV = this.v; try { if (addMenu(menuV) && menuLogs++ < 3) mlog('menu: section ready at Setup'); } catch (e) { if (menuLogs++ < 5) mlog('menu at Setup: ' + (e.stack || e)); }
+  } });
+  HOOK.attach(base.add(0x1588e40), { onEnter: function (a) { this.p = a[0]; }, onLeave: function () {   // GlobalMenuModalPresenter.ModalWillOpen
+    menuP = this.p;
+    try { var v = this.p.add(0x78).readPointer(); if (alive(v)) { menuV = v; if (addMenu(v) && menuLogs++ < 3) mlog('menu: section ready at ModalWillOpen'); } } catch (e) { if (menuLogs++ < 5) mlog('menu at WillOpen: ' + (e.stack || e)); }
+  } });
+  HOOK.attach(base.add(0x1589980), { onEnter: function (a) { try { var v = a[0].add(0x78).readPointer(); if (alive(v)) menuV = v; } catch (e) {} menuTry = 20; } });   // ModalDidOpen
+  HOOK.attach(base.add(0x158a1b0), { onEnter: function () { menuP = null; menuV = null; menuGroup = null; menuBtns = {}; menuTry = 0; } });   // presenter OnDestroy
+  var menuNext = 0;
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {                 // main-thread pump
+    if (!menuTry) return;
+    try {
+      var now = Date.now();
+      if (menuTry && now >= menuNext) { menuNext = now + 100; menuTry--; if (addMenu(menuV)) menuTry = 0; }
+    } catch (e) { menuTry = 0; if (menuLogs++ < 8) mlog('menu pump: ' + (e.stack || e)); }
+  } });
+
   mlog('mods-tab ready (' + ITEMS.length + ' items incl. turbo slider) - close & reopen Settings, tap Mods');
 })();
