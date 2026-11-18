@@ -17,5 +17,12 @@ Open work is tracked as Forgejo issues on nyx/Reunion-iOS-Mods.
 - Kill an old runner in a SEPARATE Bash call: `for p in $(pgrep -f "fru""n.py"); do kill $p; done`
   (a pattern matching your own command line kills the calling shell).
 - Managed calls must run on the main thread: use `ffecR.onMain` (pump at PerformUpdate 0x7149f60).
+- Hooks don't fire for game code we call from inside a hook callback, the PerformUpdate pump included (`ffecR.onMain`,
+  the modules' `later()`): Frida ignores interceptors while a thread is in a callback. A game call that finishes
+  synchronously (a cached modal: Setup runs inside the open call) is invisible to our other hooks, while the first,
+  async run (prefab load) is seen: "works only the first time after the title". Start such flows from a replacement
+  the game itself calls (e.g. the button's handler via HOOK.replace), not from the pump; or do the follow-up work
+  directly after the call instead of waiting for a hook. Found 11-18 in party share (rename window opened from the
+  pump); the same cause fits the menu-groups "only the first group opens" bug.
 - iOS strips all il2cpp_* exports; use `ffecR` (diag/ffec-reflect.js) for generics, not static harvests.
 - Unity 2021.3.58f1. RVAs are for the current game build; a game update invalidates them.

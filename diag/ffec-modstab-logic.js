@@ -46,6 +46,8 @@
       desc: 'The notices window opens by itself after login only when there\'s a notice you haven\'t read. The notices button still opens it.' },
     { key: 'fastdl', title: 'Downloads', label: 'Fast downloads',
       desc: 'Up to 32 downloads at once instead of 8 while the game starts up. From the next time the game starts.' },
+    { key: 'partyshare', title: 'Party Copy / Paste', label: 'Team codes',
+      desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
     { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
       desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' },
     { key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
