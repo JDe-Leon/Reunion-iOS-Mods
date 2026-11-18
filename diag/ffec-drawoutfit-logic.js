@@ -18,7 +18,7 @@
   function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
   var HOME = getenv('HOME'), GD = HOME + '/Documents/ffec', FF = GD + '/ffec-features.json', LG = GD + '/ffec-drawoutfit.log';
   var nlog = 0;
-  function wlog(s) { if (nlog++ > 300) return; try { send('[draw-outfit] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  function wlog(s) { if (nlog++ > (globalThis.FFEC_DRAW_DIAG ? 1500 : 300)) return; try { send('[draw-outfit] ' + s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   var DATA = {"1":{"pairs":[[1001,1001],[1003,1008],[1004,1020],[1005,1021],[1006,1022],[1007,1025],[1008,1028],[1009,1029],[1010,1031],[1011,1033],[1012,1036],[1013,1038],[1014,1039],[1016,1043],[1017,1007],[1018,1044],[1019,1048],[1020,1049],[1021,1050],[1022,1051],[1023,1055],[1024,1001]],"swords":[1001,1002,1003,1004,1006,1007,1008,1009,1012,1013,1015,1020,1021,1022,1024,1025,1028,1029,1030,1031,1032,1033,1034,1035,1036,1037,1038,1039,1040,1042,1043,1044,1045,1046,1047,1048,1049,1050,1051,1052,1053,1054,1055]},"20":{"pairs":[[20001,20001],[20002,20001],[20004,20009],[20005,20011],[20006,20003],[20007,20012],[20008,20014],[20009,20018],[20010,20019],[20011,20020],[20012,20023],[20013,20031],[20014,20032],[20015,20034],[20016,20038],[20018,20042],[20019,20001]],"swords":[20001,20002,20003,20004,20005,20006,20007,20008,20009,20010,20011,20012,20013,20014,20015,20016,20018,20019,20020,20023,20024,20025,20026,20027,20028,20029,20031,20032,20034,20035,20036,20037,20038,20039,20041,20042]},"49":{"pairs":[[49001,49001],[49002,49002],[49003,49010],[49004,49011],[49005,49005],[49006,49015],[49007,49017],[49008,49016],[49009,49018],[49010,49024],[49011,49028],[49012,49030],[49013,49032],[49014,49033],[49015,49035],[49017,49037],[49018,49039],[49019,49040],[49020,49041],[49021,49043],[49022,49001]],"swords":[49001,49002,49003,49004,49005,49006,49007,49008,49009,49010,49011,49012,49013,49015,49016,49017,49018,49019,49020,49022,49023,49024,49026,49027,49028,49029,49030,49031,49032,49033,49034,49035,49037,49039,49040,49041,49042,49043]},"60":{"pairs":[[60001,60001],[60002,60007],[60003,60005],[60004,60010],[60005,60012],[60007,60014],[60008,60001],[60009,60001],[60010,60001]],"swords":[60001,60002,60003,60004,60005,60006,60007,60008,60009,60010,60012,60014]},"56":{"pairs":[[56001,56001],[56002,56003],[56003,56010],[56004,56013],[56005,56019],[56006,56022],[56008,56026],[56009,56030],[56010,56001],[56012,56001]],"swords":[56001,56002,56003,56004,56005,56006,56007,56008,56009,56010,56011,56012,56013,56014,56015,56016,56017,56019,56020,56021,56022,56023,56025,56026,56027,56028,56029,56030,56032]},"50":{"pairs":[[50001,50001],[50002,50008],[50003,50011],[50004,50012],[50005,50013],[50006,50016],[50007,50020],[50008,50030],[50009,50031],[50010,50032],[50011,50034]],"swords":[50001,50002,50003,50004,50005,50006,50007,50008,50010,50011,50012,50013,50014,50015,50016,50018,50019,50020,50021,50022,50023,50024,50026,50027,50029,50030,50031,50032,50033,50034]},"51":{"pairs":[[51001,51001],[51002,51001],[51003,51009],[51004,51012],[51005,51015],[51006,51023],[51007,51026],[51008,51030],[51009,51032]],"swords":[51001,51002,51003,51004,51005,51006,51007,51008,51009,51010,51012,51013,51015,51016,51017,51018,51020,51021,51022,51023,51024,51025,51026,51027,51029,51030,51031,51032]}};
   var WHO = [['drawch_cloud', 1, 'Cloud', true], ['drawch_zack', 20, 'Zack', false], ['drawch_ysephiroth', 49, 'young Sephiroth', false], ['drawch_sephiroth', 60, 'Sephiroth', false], ['drawch_angeal', 56, 'Angeal', false], ['drawch_glenn', 50, 'Glenn', false], ['drawch_matt', 51, 'Matt', false]];
   function conf() {
@@ -55,6 +55,7 @@
   function findDeep(t, pred) { var ks = kids(t); for (var i = 0; i < ks.length; i++) { if (pred(nm(ks[i]))) return ks[i]; var d = findDeep(ks[i], pred); if (d) return d; } return null; }
   function findAll(t, pred, out) { kids(t).forEach(function (c) { if (pred(nm(c))) out.push(c); findAll(c, pred, out); }); return out; }
   function eachNode(t, fn) { fn(t); kids(t).forEach(function (c) { eachNode(c, fn); }); }
+  function kname(o) { try { return o.readPointer().add(0x10).readPointer().readUtf8String(); } catch (e) { return '?'; } }
   function comp(t, type) { var c = F.goComp(F.go(t, NULL), sstr(type), NULL); return ok(c) ? c : null; }
 
   // ---- the loader's MethodInfo per asset type. First from the game's metadata-usage slots for this loader (found by a
@@ -122,10 +123,10 @@
     try {
       var r = F.load(NULL, sstr(path), 0, 1, MI[kind]);
       if (reqLogs++ < 8) wlog('requested ' + path.split('/').pop() + ' -> source ' + r[0] + ', result ' + r[1]);
-      // cached asset: the UniTask completes SYNCHRONOUSLY - source(r0) null, result(r1) = the completed value. No
-      // LoadAsset fires, so the catch hooks won't see it. r1 may be the *AssetData itself or an IAssetHandle wrapping
-      // it (Asset at some offset) - try r1 and a few candidate offsets; consider() only accepts a real class+id match.
-      if (r[0].isNull() && ok(r[1])) consider(r[1]);   // r1 IS the *AssetData (confirmed by klass)
+      // cached asset: the load finishes inside this call (r0 null, r1 = an AssetHandle<T>, 11-18). Catching the asset
+      // through the handle (+0x10) works, but the swap that follows white-screened the intro (11-18, Zack 20006): left
+      // out until that is traced (diag/ffec-drawtrace-diag.js). Only logged here.
+      if (r[0].isNull() && ok(r[1]) && syncLogs++ < 6) wlog('  cached ' + kind + ': result is a ' + kname(r[1]) + ' (not caught, see note)');
     } catch (e) { wlog('! request ' + kind + ': ' + e); }
   }
   function prefabOf(asset) { var b = asset.add(0x18).readPointer(); return alive(b) ? F.go(b, NULL) : null; }   // *AssetData.prefab @+0x18
@@ -177,6 +178,8 @@
     who = c.who[Math.floor(Math.random() * c.who.length)];
     var d = DATA[who], pr = d.pairs[Math.floor(Math.random() * d.pairs.length)];
     outfit = pr[0]; weapon = mode === 'mix' ? d.swords[Math.floor(Math.random() * d.swords.length)] : pr[1];
+    // test builds only: globalThis.FFEC_DRAW_FORCE = { who, outfit, weapon } pins one outfit + sword (set by a test drop)
+    var fo = globalThis.FFEC_DRAW_FORCE; if (fo && DATA[fo.who]) { who = fo.who; outfit = fo.outfit; weapon = fo.weapon; }
     cpath = rs(F.charPath(who, outfit, NULL)); wpath = weaponPathFor(who, weapon);
     reqAt = Date.now();
     wlog('next intro (' + why + '): ' + nameOfChar(who) + ' outfit ' + outfit + ', sword ' + weapon);
@@ -221,14 +224,69 @@
     eyes = []; eyeGen = gen;
     var head = findDeep(model, function (n) { return /^(c_)?head$/i.test(n) || /^head/i.test(n) || /_head$/i.test(n); });
     if (!head) { wlog('face fix: no head bone'); return; }
-    findAll(head, function (n) { return !/^phy_|\(Clone\)|^pfb_/i.test(n); }, []).forEach(function (b) {
-      var bn = nm(b), cb = findDeep(origT, function (n) { return n === bn; }); if (!cb) return;
+    // whole body, not just the face (11-18, Android-tested): Cloud's animation puts Cloud's POSITIONS on every bone it
+    // drives - legs, feet, toes, spine, arms, hands - so Zack's longer bare feet were squashed ("shoes too small")
+    var cmap = {}; eachNode(origT, function (t) { var n = nm(t); if (!cmap[n]) cmap[n] = t; });   // Cloud's bones by name, one pass
+    findAll(model, function (n) { return !/^phy_|\(Clone\)|^pfb_/i.test(n); }, []).forEach(function (b) {
+      var bn = nm(b), cb = cmap[bn]; if (!cb) return;
       var own = F.getLP(b, NULL), cl = F.getLP(cb, NULL), d = [own[0] - cl[0], own[1] - cl[1], own[2] - cl[2]];
       if (Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) < 1e-6) return;
       eyes.push({ t: b, d: d, own: own, last: null });
     });
-    wlog('face fix: ' + eyes.length + ' bones differ from Cloud\'s');
+    wlog('position fix: ' + eyes.length + ' bones differ from Cloud\'s');
   }
+  // test builds only (globalThis.FFEC_DRAW_DIAG): the swapped model's leg / foot bones against Cloud's rig. The intro
+  // animation is Cloud's: a bone Cloud's rig lacks is never animated; a bone with a different rest pose is posed as Cloud's.
+  function boneDiag(model, origT) {
+    var LEG = /foot|toe|leg|knee|ankle|heel|thigh|calf|shin|hip|pelvis/i, f3 = function (v) { return v.map(function (x) { return x.toFixed(3); }).join(','); };
+    var bones = findAll(model, function (n) { return !/\(Clone\)$|^pfb_|^mesh|^mdl_/i.test(n); }, []), missing = [], legs = [];
+    bones.forEach(function (b) {
+      var bn = nm(b), cb = findDeep(origT, function (n) { return n === bn; });
+      if (!cb) { missing.push(bn); return; }
+      if (!LEG.test(bn)) return;
+      var op = F.getLP(b, NULL), cp = F.getLP(cb, NULL), orr = F.getLR(b, NULL), cr = F.getLR(cb, NULL), os = F.getLS(b, NULL), cs = F.getLS(cb, NULL);
+      var dp = Math.abs(op[0] - cp[0]) + Math.abs(op[1] - cp[1]) + Math.abs(op[2] - cp[2]);
+      var dr = Math.abs(orr[0] - cr[0]) + Math.abs(orr[1] - cr[1]) + Math.abs(orr[2] - cr[2]) + Math.abs(orr[3] - cr[3]);
+      var ds = Math.abs(os[0] - cs[0]) + Math.abs(os[1] - cs[1]) + Math.abs(os[2] - cs[2]);
+      legs.push(bn + (dp + dr + ds < 1e-4 ? ' same' : ' pos ' + f3(op) + ' vs ' + f3(cp) + ' rot ' + f3(orr) + ' vs ' + f3(cr) + (ds > 1e-4 ? ' scale ' + f3(os) + ' vs ' + f3(cs) : '')));
+    });
+    wlog('bone check ' + nameOfChar(who) + ' ' + outfit + ': ' + bones.length + ' bones, ' + missing.length + ' not in Cloud\'s rig');
+    for (var i = 0; i < missing.length; i += 12) wlog('  not in Cloud\'s rig: ' + missing.slice(i, i + 12).join(', '));
+    legs.forEach(function (l) { wlog('  leg ' + l); });
+  }
+  // ---- leg bones (anyone but Cloud): Cloud's animation writes Cloud's absolute local rotations, which drops the other
+  // rig's own rest tilt. 11-18, Zack "Tropical Beach" (bare feet): rest foot rotation ~12 deg vs Cloud's identity, toe
+  // and thigh differ too -> twisted foot, curled toes. Each frame a leg bone the animation rotated gets
+  // q_anim * (inverse(Cloud's rest) * own rest): at Cloud's rest pose the bone sits at its own rest pose.
+  var legs = [], LEGFIX = false,   // tried 11-18, did not fix the feet (positions did, above): off
+      LEGB = /^(left|right)_(upleg|leg|foot|toe)$/;
+  function qmul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+                                a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }
+  function qinv(a) { return [-a[0], -a[1], -a[2], a[3]]; }
+  function qdiff(a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) + Math.abs(a[3] - b[3]); }
+  function setupLegs(model, origT) {
+    legs = []; eyeGen = gen;
+    if (!LEGFIX) return;
+    findAll(model, function (n) { return LEGB.test(n); }, []).forEach(function (b) {
+      var bn = nm(b), cb = findDeep(origT, function (n) { return n === bn; }); if (!cb) return;
+      var own = F.getLR(b, NULL), cl = F.getLR(cb, NULL), fix = qmul(qinv(cl), own);
+      if (qdiff(fix, [0, 0, 0, 1]) < 1e-4) return;
+      legs.push({ t: b, fix: fix, last: null });
+    });
+    wlog('leg fix: ' + legs.length + ' leg bones rest differently from Cloud\'s');
+  }
+  HOOK.attach(base.add(0x7149f60), { onEnter: function () {                                         // leg-rotation fix (our own tracked bones)
+    if (!legs.length) return;
+    if (eyeGen !== gen) { legs = []; return; }
+    try {
+      for (var i = 0; i < legs.length; i++) {
+        var L = legs[i]; if (!alive(L.t)) { legs = []; return; }
+        var c = F.getLR(L.t, NULL);
+        if (L.last && qdiff(c, L.last) < 1e-7) continue;          // not animated since our last write
+        var n = qmul(c, L.fix); F.setLR(L.t, n, NULL); L.last = n;
+      }
+    } catch (err) { legs = []; wlog('! leg fix: ' + err); }
+  } });
   HOOK.attach(base.add(0x7149f60), { onEnter: function () {                                         // face-bone fix only (reads/writes our own tracked bones)
     if (!eyes.length) return;
     if (eyeGen !== gen) { eyes = []; return; }
@@ -266,6 +324,8 @@
             var sm = comp(t, 'SkinnedMeshRenderer'); if (sm) try { F.offscreen(sm, 1, NULL); } catch (e) {}
           });
           if (who !== 1) try { setupEyes(model, origT); } catch (e) { wlog('! face fix setup: ' + e); }
+          if (who !== 1) try { setupLegs(model, origT); } catch (e) { wlog('! leg fix setup: ' + e); }
+          if (globalThis.FFEC_DRAW_DIAG) try { boneDiag(model, origT); } catch (e) { wlog('! bone check: ' + e); }
           if (!sword) { wlog(nameOfChar(who) + ' outfit ' + outfit + ' on, no sword on the scene\'s Cloud'); return; }
           var parentName = nm(F.parent(sword, NULL)), bone = findDeep(model, function (n) { return n === parentName; });
           if (!bone) { wlog(nameOfChar(who) + ' outfit ' + outfit + ' on, no ' + parentName + ' bone for the sword'); return; }
