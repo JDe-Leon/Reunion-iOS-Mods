@@ -28,7 +28,8 @@
 
   var HOME = 'bgm_ff7_087', STORY_KEY = 'Screen/Story/pfb_out_game_screen_story_select';
   var SETS = [["ff7","Final Fantasy VII",["001","002","003","004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","024","025","026","027","028","029","032","034","035","036","037","039","040","041","042","043","044","045","046","047","048","049","050","051","053","054","057","058","060","061","062","063","064","065","066","067","068","069","070","072","073","074","075","076","078","082","083","086","087"]],["cc","Crisis Core",["004","005","006","007","008","009","010","011","012","013","014","015","016","017","018","019","020","021","022","023","025","026","027","028","029","030","032","033","034","035","036","037","038","040","041","042","043","044","045","046","047","050","052","053"]],["bc","Before Crisis",["001","002","003","004","005","006","007","008","009"]],["dc","Dirge of Cerberus",["001","008","010","012","014","016","018","019","020","021","022","023","024","025","026","027","033","034","036","037","038","040","041","042","043","052","053","060","062","064","066","067","068","070","071","072","073","075","079"]],["fs","The First Soldier",["002","003","004","005","006","007","008","009","010","011","012","013","014","016","017","019","020","021","022","023","024","026","027","028","029","030","031","032"]],["fs2","The First Soldier (2)",["001","002","003","004","005","006","007","008","009","010","011","012","013","014"]],["ev","Ever Crisis events",["001","002","003","004","006","007","009","010","012","014","015","017","018","020","021","023","024","025","026","027","028","029","030","031","032","034","035","036","037","038","039","040","041","044","045","046","047","048","050","051","052","053","054","055","056","057","058","059","063","064","065","066","067","071","072","074","078","079","080","081","082","083","084","086"]],["r01","Remake (r01)",["006","050","051","052","056","059","084","096","108","122","146","147"]],["r01i","Remake Intermission (r01i)",["03"]],["r01p","Remake (r01p)",["074"]],["r02","Rebirth (r02)",["021","074","151"]]];
-  var ENTRIES = [{ label: 'Game default', cue: '' }, { label: 'Silence', cue: 'mute' }];
+  // 11-19: 'Random' = a different track each time the home song starts (and again on picking Random). Same as PC/Android.
+  var ENTRIES = [{ label: 'Game default', cue: '' }, { label: 'Silence', cue: 'mute' }, { label: 'Random', cue: 'random' }];
   SETS.forEach(function (s) {
     ENTRIES.push({ label: '— ' + s[1] + ' —', cue: null });
     s[2].forEach(function (n) { ENTRIES.push({ label: s[0].toUpperCase() + ' ' + n + (s[0] + '_' + n === 'ff7_087' ? ' (home)' : ''), cue: 'bgm_' + s[0] + '_' + n }); });
@@ -38,9 +39,16 @@
   var on = true, pick = '', readAt = 0;
   function read() {
     var t = Date.now(); if (t - readAt < 1000) return; readAt = t;
-    try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); on = j.homemusic !== false; var v = typeof j.homemusictrack === 'string' ? j.homemusictrack : ''; pick = v === 'mute' || /^bgm_[a-z0-9_]+$/.test(v) ? v : ''; } catch (e) {}
+    try { var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); on = j.homemusic !== false; var v = typeof j.homemusictrack === 'string' ? j.homemusictrack : ''; pick = v === 'mute' || v === 'random' || /^bgm_[a-z0-9_]+$/.test(v) ? v : ''; } catch (e) {}
   }
   function choice() { read(); return on ? pick : ''; }
+  // Random: the rolled track (a different one from the last roll)
+  var randCue = '';
+  function roll() {
+    var all = ENTRIES.filter(function (e) { return e.cue && e.cue.indexOf('bgm_') === 0 && e.cue !== randCue; });
+    randCue = all[Math.floor(Math.random() * all.length)].cue;
+    return randCue;
+  }
   function save(v) {
     var j = null;
     for (var i = 0; i < 3 && j === null; i++) { try { j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) {} }
@@ -110,7 +118,7 @@
      [0x150dd44, 'PlayAsync/6', 5], [0x150df48, 'PlayOrRestartAsync', 6], [0x150e110, 'RestartAsync', 6], [0x150d42c, 'PrepareInternalAsync', 5]].forEach(function (h) {
       HOOK.attach(base.add(h[0]), { onEnter: function (a) {
         try {
-          var cues = [], want = choice();
+          var cues = [], pickNow = choice(), want = pickNow === 'random' ? randCue : pickNow;
           for (var i = 0; i < h[2]; i++) {
             var p = a[i]; if (!ok(p) || p.compare(ptr(0x10000)) < 0) continue;
             var k; try { k = p.readPointer(); } catch (e) { continue; }
@@ -118,6 +126,9 @@
             if (!k.equals(klass('System.String'))) continue;
             var s = rstr(p) || ''; if (s.indexOf('bgm_') !== 0) continue;
             cues.push(s);
+            // Random: a new roll only when the rolled track isn't already playing - the game asks for the home song again on
+            // screens that share it (11-19 tester: Events staging switched tracks; a fixed pick just carries on there)
+            if (s === HOME && pickNow === 'random' && (!randCue || playing !== randCue)) { want = roll(); wlog('random -> ' + want); }
             if (s === HOME && want && want !== 'mute') { a[i] = sstr(want); subAt = Date.now(); }
           }
           if (!cues.length) return;
@@ -130,7 +141,10 @@
     });
     function tick() {
       if (!src || !alive(src)) return;
-      var want = choice(), atom = src.p.add(O.atom).readPointer();
+      var pickNow = choice(), atom = src.p.add(O.atom).readPointer();
+      // Random picked while the home song plays (or picked again): a new roll now
+      if (pickNow === 'random' && (live !== 'random' || !randCue) && homeNow) { roll(); wlog('random -> ' + randCue); try { showSet(randCue); } catch (e) {} }
+      var want = pickNow === 'random' ? randCue : pickNow;
       if (ok(atom)) {
         if (homeNow && want === 'mute') {
           var v = atom.add(O.vol).readFloat();
@@ -138,10 +152,10 @@
           if (v !== 0) F.setVol(atom, 0, NULL);
         } else if (heldVol !== null) { F.setVol(atom, heldVol, NULL); wlog('volume back to ' + heldVol); heldVol = null; }
       }
-      if (!homeNow || want === 'mute') { live = want; return; }
+      if (!homeNow || want === 'mute') { live = pickNow; return; }
       var target = want || HOME;
-      if (live === want || playing === target) { live = want; return; }
-      live = want;
+      if (live === pickNow || playing === target) { live = pickNow; return; }
+      live = pickNow;
       wlog('pick changed while the home song plays: ' + playing + ' -> ' + target);
       var t = sstr(target);
       F.play7(src.p, src.p.add(O.layer).readS32(), t, t, 2, 0.5, 0.5, NULL, NULL);   // 2 = CrossFade; our own call: no hook sees it
@@ -244,9 +258,8 @@
       box = keepObj(compGO(go, 'DropdownPresenter'));
       box.p.add(O.display).writeS32(1);   // DropdownOption.DisplayType.Up
       var rt = F.goTr(go, NULL);                                                       // go: a GameObject
-      // up and left of the corner (tester: on a new account the beginner-missions bar along the bottom has its claim
-      // button there, and the Notices button is just above the corner)
-      F.anchorMin(rt, [1, 0], NULL); F.anchorMax(rt, [1, 0], NULL); F.pivot(rt, [1, 0], NULL); F.setAP(rt, [-124, 126.5], NULL);
+      // the bottom-right corner (11-19, tester's pick; the new-account guide-mission bar is raised above it instead, below)
+      F.anchorMin(rt, [1, 0], NULL); F.anchorMax(rt, [1, 0], NULL); F.pivot(rt, [1, 0], NULL); F.setAP(rt, [-26, 23.5], NULL);
       F.setLS(rt, [1, 1, 1], NULL); F.lastSib(rt, NULL);
       try { kids(go, 'UnityEngine.CanvasGroup, UnityEngine.UIModule').forEach(function (g) { F.cgAlpha(g, 1, NULL); }); } catch (e) { wlog('! fade groups: ' + e); }
       try { kids(go, 'UnityEngine.Canvas, UnityEngine.UIModule').forEach(function (cv, i) { F.overrideSort(cv, 1, NULL); F.sortOrder(cv, 50 + i, NULL); }); } catch (e) { wlog('! canvases: ' + e); }
@@ -256,6 +269,23 @@
     }
     var homeP = null, lastTry = 0, lastSeen = '', visErrs = 0;
     [0x20276b8, 0x202773c].forEach(function (rva) { HOOK.attach(base.add(rva), { onEnter: function (a) { homeP = keepObj(a[0]); } }); });   // ScreenWillOpen, OnOpenComplete
+    // 11-19 (tester: the box in the corner covered the new-account guide-mission bar's claim button; the box should stay
+    // in the corner): the bar (Command.OutGame.GuideMission.GuideMissionPopupManager) is raised by "homemusicbarlift"
+    // (default 85) when it's set up (Setup 0x1757aec), while the box is on. Once per bar: its GameObject's name is marked.
+    // Same as PC 2.4 / Android.
+    var getAP = nf(0x706df40, V2, [P, P]);                                                   // RectTransform.get_anchoredPosition
+    HOOK.attach(base.add(0x1757aec), { onEnter: function (a) { this.me = a[0]; }, onLeave: function () {
+      try {
+        read(); if (!on || !ok(this.me)) return;
+        var go = F.go(this.me, NULL), nm0 = nameOf(go);
+        if (/ \[ffec\]$/.test(nm0)) return;
+        var lift = 85; try { var jl = JSON.parse(File.readAllText(FF).replace(/^\uFEFF/, '')).homemusicbarlift; if (typeof jl === 'number' && jl >= 0 && jl < 400) lift = jl; } catch (e) {}
+        var rt = F.tr(this.me, NULL), ap = getAP(rt, NULL);
+        F.setAP(rt, [ap[0], ap[1] + lift], NULL);
+        F.setName(go, sstr(nm0 + ' [ffec]'), NULL);
+        wlog('guide-mission bar raised ' + lift + ' above the box (y ' + ap[1].toFixed(1) + ' -> ' + (ap[1] + lift).toFixed(1) + ')');
+      } catch (e) { wlog('! guide-mission bar: ' + e); }
+    } });
     function onTop() {
       var why, top = false;
       if (!on) why = 'off'; else if (!homeP) why = 'no Home seen'; else if (!alive(homeP)) why = 'Home gone';
@@ -288,6 +318,6 @@
       } catch (err) { wlog('! pick: ' + err); }
     } });
     read();
-    wlog('ready (on=' + on + ', ' + (ENTRIES.length - 2 - SETS.length) + ' tracks)');
+    wlog('ready (on=' + on + ', ' + (ENTRIES.length - 3 - SETS.length) + ' tracks)');
   } catch (e) { wlog('NOT installed: ' + (e.stack || e)); }
 })();

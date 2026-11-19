@@ -177,9 +177,9 @@
     try {
       var r = F.load(NULL, sstr(path), 0, 1, MI[kind]);
       if (reqLogs++ < 8) wlog('requested ' + path.split('/').pop() + ' -> source ' + r[0] + ', result ' + r[1]);
-      // cached asset: the load finishes inside this call (r0 null, r1 = an AssetHandle<T>, 11-18). Catching the asset
-      // through the handle works, but the swap that follows white-screened the intro (11-18, Zack 20006): left
-      // out until that is traced (diag/ffec-drawtrace-diag.js). Only logged here.
+      // cached asset (fallback path only; the Subscribe way above is used when ffecR is up): the load finishes inside
+      // this call (r0 null, r1 = an AssetHandle<T>). An earlier swap from it white-screened the intro (11-18, Zack
+      // 20006): the cached copy is destroyed ~390 ms later in the scene switch, so the swap below checks it's alive.
       // 11-18 retry (tester: forced Zack 20016 every draw; every draw after the first was Cloud): the asset is taken from
       // the handle only through consider() - the class pointer, the costume id in its name and a live prefab are all
       // checked - and the handle itself is pinned so the game can't let the asset go before the swap.
@@ -377,19 +377,41 @@
   // setup and put back as the springs' rest each frame they differ. Same as PC 2.2 / Android.
   var hairR = [], hairRFrames = 0, hairRFixed = [], hairRLogs = 0;
   function qAngH(x, y) { var d = x[0] * y[0] + x[1] * y[1] + x[2] * y[2] + x[3] * y[3]; return 2 * Math.acos(Math.min(1, Math.abs(d))); }
-  function setupHairRest(model) {
-    hairR = []; hairRFrames = 0; hairRFixed = []; eyeGen = gen;
+  // 11-19 (tester log, PC 2.2, Zack 20016: "phy_hair01_01 142 deg (no Spring), phy_hair01_02 127 deg (no Spring)"): the
+  // bang roots are plain bones - Cloud's animation sets them to Cloud's bang angle every frame. Hair bones without a
+  // Spring that share a name with Cloud's are held at the outfit's own rest: right before the springs run
+  // (SpringManager.ManualUpdate 0x1e03d4, dump.cs; LateUpdate 0x1e069c is an 8-byte stub - mov w1,#1 ; b ManualUpdate -
+  // too short to hook) and again before drawing. Same as PC 2.3 / Android.
+  var hairH = [], hairHMax = 0, holdHooked = false;
+  function holdH() {
+    for (var i = 0; i < hairH.length; i++) {
+      var h = hairH[i]; if (!alive(h.t)) { hairH = []; return; }
+      var ang = qAngH(F.getLR(h.t, NULL), h.rest);
+      if (ang < 0.5 * Math.PI / 180) continue;
+      if (ang > hairHMax) hairHMax = ang;
+      F.setLR(h.t, h.rest, NULL);
+    }
+  }
+  function setupHairRest(model, origT) {
+    hairR = []; hairRFrames = 0; hairRFixed = []; hairH = []; hairHMax = 0; eyeGen = gen;
+    var cn = {}; eachNode(origT, function (t) { cn[nm(t)] = 1; });
     findAll(model, function (n) { return /^phy_hair/i.test(n); }, []).forEach(function (t) {
-      var c = comp(t, 'Spring'); if (!c || kname(c) !== 'Spring') return;
-      hairR.push({ c: c, p: c.add(0x68), rest: F.getLR(t, NULL), nm: nm(t) });
+      var c = comp(t, 'Spring'), bn = nm(t);
+      if (c && kname(c) === 'Spring') hairR.push({ c: c, p: c.add(0x68), rest: F.getLR(t, NULL), nm: bn });
+      else if (cn[bn]) hairH.push({ t: t, rest: F.getLR(t, NULL), nm: bn });
     });
-    if (hairRLogs++ < 8) wlog('hair rest fix: ' + hairR.length + ' hair springs');
+    if (hairH.length && !holdHooked) {
+      holdHooked = true;
+      HOOK.attach(base.add(0x1e03d4), { onEnter: function () { if (hairH.length && eyeGen === gen) try { holdH(); } catch (e) { hairH = []; } } });   // SpringManager.ManualUpdate
+    }
+    if (hairRLogs++ < 8) wlog('hair rest fix: ' + hairR.length + ' hair springs; ' + hairH.length + ' hair bone(s) without a Spring held at the outfit\'s own rest' + (hairH.length ? ' (' + hairH.map(function (h) { return h.nm; }).slice(0, 10).join(', ') + ')' : ''));
   }
   HOOK.attach(base.add(0x7149f60), { onEnter: function () {                                         // hair-spring rest fix (our own tracked springs)
-    if (!hairR.length) return;
-    if (eyeGen !== gen) { hairR = []; return; }
+    if (!hairR.length && !hairH.length) return;
+    if (eyeGen !== gen) { hairR = []; hairH = []; return; }
     try {
       hairRFrames++;
+      if (hairH.length) { holdH(); if (hairRFrames === 90 && hairRLogs++ < 8) wlog('hair hold: 1.5 s in, the held bone(s) had been turned up to ' + (hairHMax * 180 / Math.PI).toFixed(0) + ' deg off their own rest (0 = the animation left them alone)'); }
       for (var i = 0; i < hairR.length; i++) {
         var h = hairR[i]; if (!alive(h.c)) { hairR = []; return; }
         var p = h.p, d = [p.readFloat(), p.add(4).readFloat(), p.add(8).readFloat(), p.add(12).readFloat()];
@@ -426,7 +448,7 @@
           });
           if (who !== 1) try { setupEyes(model, origT); } catch (e) { wlog('! face fix setup: ' + e); }
           if (who !== 1) try { setupLegs(model, origT); } catch (e) { wlog('! leg fix setup: ' + e); }
-          if (who !== 1) try { setupHairRest(model); } catch (e) { wlog('! hair rest fix setup: ' + e); }
+          if (who !== 1) try { setupHairRest(model, origT); } catch (e) { wlog('! hair rest fix setup: ' + e); }
           if (globalThis.FFEC_DRAW_DIAG) try { boneDiag(model, origT); } catch (e) { wlog('! bone check: ' + e); }
           if (!sword) { wlog(nameOfChar(who) + ' outfit ' + outfit + ' on, no sword on the scene\'s Cloud'); return; }
           var parentName = nm(F.parent(sword, NULL)), bone = findDeep(model, function (n) { return n === parentName; });
