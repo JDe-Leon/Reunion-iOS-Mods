@@ -12,7 +12,7 @@ signature. No PC, no tether.
 SOURCE OF TRUTH: the bundle = drop/ffec-mods.js (the official validated baseline — fold ffec-reflect in first).
 Run on Windows:  py.exe -I -u diag/build_ship_ipa.py
 """
-import os, hashlib, plistlib, shutil, sys, tempfile, zipfile
+import os, hashlib, plistlib, re, shutil, sys, tempfile, zipfile
 
 BUILD    = r"C:\Ever Crisis\ff7ec-ios-build"
 TEMPLATE = os.path.join(BUILD, "FF7EC-patch2-unsigned.ipa")
@@ -32,7 +32,8 @@ sz = os.path.getsize(BUNDLE)
 txt = open(BUNDLE, encoding="utf-8", errors="replace").read()
 if sz < 200_000 or "globalThis.HOOK" not in txt:
     raise SystemExit("BUNDLE looks wrong (%d bytes) — expected the assembled drop/ffec-mods.js" % sz)
-if "drawtrace" in txt or "coopprobe" in txt or "selftest" in txt:
+# markers the diag modules themselves print / call (ffecR always DEFINES selftest; a comment may name a diag file)
+if "[dtrace]" in txt or "coopprobe" in txt or re.search(r"^\s*(globalThis\.)?ffecR\.selftest\(\)", txt, re.M):
     print("[!] WARNING: bundle contains a diagnostic/probe module — ship a clean baseline, not a -wd/-probe drop")
 if "ffecCoopFight" not in txt and "coop-fight" not in txt:
     print("[!] NOTE: bundle has no co-op fight module - run ./assemble.sh (co-op is in the default bundle since 11-18)")

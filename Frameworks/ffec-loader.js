@@ -70,6 +70,9 @@
       var short = want.substr(0, 12);
       if ((readText(UBAD) || '').indexOf(want) >= 0) ulog('update ' + short + ' is marked bad, bundled script used');
       else if (sha256File(UF) !== want) { ulog('update: hash mismatch, dropped'); rm(UF); rm(USHA); }
+      // 11-19: an update has to be an iOS script (they all run against UnityFramework; Android's never name it) - an
+      // on-device updater test once fetched the Android one (manifest "android" key)
+      else if (have.indexOf('UnityFramework') < 0) { ulog('update ' + short + ' is not an iOS script, dropped'); rm(UF); rm(USHA); }
       else {
         var boots = parseInt(readText(UBOOTS), 10) || 0;
         if (boots >= MAX_BAD_BOOTS) {
@@ -129,7 +132,10 @@
       try {
         if (err || st !== 200) return ulog('update check: manifest ' + (err || 'HTTP ' + st));
         var j = JSON.parse(text(ab)), w = trim(((j[key] || {})[NAME]) || '').toLowerCase();
-        if (!w) return ulog('update: server names no ' + (key === 'ios' ? 'iOS' : key) + ' script');
+        if (!w) {
+          if (!opt.key && readText(usha)) { rm(uf); rm(usha); ulog('update: server names no iOS script, the old download dropped'); }
+          return ulog('update: server names no ' + (key === 'ios' ? 'iOS' : key) + ' script');
+        }
         var short = w.substr(0, 12);
         if (!opt.key && bundled && sha256File(bundled) === w) {
           if (readText(usha)) { rm(uf); rm(usha); ulog('update: server names the app\'s own script, download dropped'); }
@@ -156,6 +162,26 @@
   else if (HOME) setTimeout(function () { try { checkUpdate(); } catch (e) { ulog('update check: ' + e); } }, CHECK_AFTER_MS);
 
   if (!src) { log('NO SCRIPT found (override=' + override + ' update=' + UF + ' bundled=' + bundled + ')'); return; }
+  // 11-19: no PC is attached in script mode, so the mods' send() / console.log went nowhere. They go to
+  // Documents/ffec/ffec-gadget.log instead (the same name as Android's), readable over USB (diag/ios_dev.py log).
+  // The file starts over past 4 MB (the last one kept as ffec-gadget.old.log).
+  var sendShim = null, conShim = null;
+  if (GD) try {
+    var GL = GD + '/ffec-gadget.log', GLsz = 0;
+    try { GLsz = File.readAllBytes(GL).byteLength; } catch (e) {}
+    if (GLsz > 4 * 1024 * 1024) { rm(GD + '/ffec-gadget.old.log'); renameF(Memory.allocUtf8String(GL), Memory.allocUtf8String(GD + '/ffec-gadget.old.log')); }
+    var glf = new File(GL, 'a');
+    var tsm = function () { var d = new Date(), z = function (n, w) { n = '' + n; while (n.length < (w || 2)) n = '0' + n; return n; }; return z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3); };
+    var glog = function (m) { try { glf.write(tsm() + ' ' + (typeof m === 'string' ? m : JSON.stringify(m)) + '\n'); glf.flush(); } catch (e) {} };
+    glog('=== ' + stamp() + ' running ' + (from === override ? 'the testing copy' : from === bundled ? 'the built-in mods' : 'a server update') + ' ===');
+    // Frida's send is read-only (on-device 11-19: "TypeError: 'send' is read-only"), so the mods run as one function
+    // with their own send / console (their top-level names - makeIl2, __MAP, ... - are only used inside the bundle)
+    var sendShim = function (m) { glog(m); }, cl = function () { glog(Array.prototype.join.call(arguments, ' ')); };
+    var conShim = { log: cl, warn: cl, error: cl, info: cl, debug: cl };
+  } catch (e) { log('gadget log: ' + e); }
   log('running ' + from + ' (' + src.length + ' bytes)');
-  try { (0, eval)(src); log('eval OK'); } catch (e) { log('eval THREW: ' + (e && e.stack || e)); }
+  try {
+    if (sendShim) { new Function('send', 'console', src)(sendShim, conShim); log('ran OK (logging to ffec-gadget.log)'); }
+    else { (0, eval)(src); log('eval OK'); }
+  } catch (e) { log('run THREW: ' + (e && e.stack || e)); }
 })();
