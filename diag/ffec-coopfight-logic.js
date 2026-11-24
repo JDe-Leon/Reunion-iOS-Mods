@@ -66,7 +66,7 @@
     return host ? 'host' : 'guest';
   }
 
-  var hostFight = false, bsObj = null;                          // bsObj = the BattleSystem instance (for B5 results)
+  var hostFight = false, bsObj = null, aloneFight = false;      // bsObj = the BattleSystem instance (for B5 results); aloneFight = host is the only room member
   // 1. the scene — flip usesBattleServer off for the host so it stops waiting for a battle server ("Connecting")
   A.attach(base.add(0x10d9410), { onEnter: function () {                         // BattleSceneBehaviour.OnBeginExecute
     try {
@@ -83,9 +83,10 @@
         if (globalThis.__ffecResetResults) globalThis.__ffecResetResults();      // allow B5 results to send once this fight
         if (globalThis.__ffecResetRetry) globalThis.__ffecResetRetry();          // re-arm B6 retry fix for this fight
         if (globalThis.__ffecResetReady) globalThis.__ffecResetReady();          // re-arm B8 intro-sync for this fight
-        clog('HOST: scene usesBattleServer 1 -> 0 (fight will run on this device; no more "Connecting")');
+        var _ids0 = roomUids(); aloneFight = !!(_ids0 && _ids0.length <= 1);      // solo lobby (timed-out matchmaking): no guests to relay to
+        clog('HOST: scene usesBattleServer 1 -> 0 (fight will run on this device; no more "Connecting")' + (aloneFight ? ' [solo lobby: command relay suppressed]' : ''));
       } else {
-        hostFight = false;                                                        // guest OR unknown -> never flip (avoid desync)
+        hostFight = false; aloneFight = false;                                    // guest OR unknown -> never flip (avoid desync)
         clog(r === 'host' ? 'HOST: scene usesBattleServer already ' + ubs + ' (no change)'
           : r === 'guest' ? 'GUEST: leaving scene flags alone (host runs the fight)'
           : 'role UNKNOWN: leaving scene flags alone (safe default)');
@@ -167,11 +168,15 @@
     return ci;
   }
 
-  var reqType = null, nSent = 0, nSkip = 0, sendErr = '';
+  var reqType = null, nSent = 0, nSkip = 0, sendErr = '', nAlone = 0;
   var NO_RELAY = { 75: 1 }, nNoRel = 0;                                       // CommandEntityType -> skip (SpecialGaugeSync)
   function sendToHub(e) {
     try {
       if (!hub || !globalThis.__ffecHubSend) return;
+      // Solo lobby: with no guests, the hub echoes the host's OWN sends back (OnAddCommands), the engine re-runs them and
+      // relays again -> an endless feedback loop (the hit spark/camera shake re-fires every pass; the fight can hang).
+      // Nothing to mirror when alone, so don't relay at all — breaks the loop at the source (matches Android's drop-echo-when-alone).
+      if (aloneFight) { if (nAlone++ < 4) clog('solo lobby: not relaying commands (no guests; avoids echo feedback loop)'); return; }
       var ci = classInfo(e);
       if (ci.type === undefined || !ci.serFn) { if (nSkip++ < 20) clog('relay skip ' + ci.name + ' (type=' + ci.type + ' ser=' + !!ci.serFn + ')'); return; }
       // 11-18 test: SpecialGaugeSync (75) reaches a guest right before a limit combo's SpecialSkill; the host has already
