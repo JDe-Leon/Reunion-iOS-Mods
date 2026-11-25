@@ -17,7 +17,7 @@ MODS=(ffec-mods-body ffec-modstab-logic ffec-bufftimers-logic ffec-atbeven-logic
       ffec-hb-logic ffec-drawoutfit-logic)
 [ $COOP = 0 ] || MODS+=(ffec-coop-logic ffec-coophost-logic ffec-coopfight-logic)
 # mods ported through the bridge
-MODS+=(ffec-gcskip-logic)
+MODS+=(ffec-gcskip-logic ffec-reunionpc-logic)
 [ $BTEST = 0 ] || MODS+=(ffec-bridge-test-logic)
 {
   cat $D/ffec-prelude.js; echo
