@@ -725,6 +725,8 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
       desc: 'Skips the extra memory clean-up the game runs right after the one Unity already did on a screen change (a 0.1-0.25 s hitch).' },
     { key: 'fastsave', title: 'Speed-ups', sub: true, label: 'No freeze after login',
       desc: 'The NEW badges of co-op battles are saved once instead of once per battle (a ~3 s freeze after some server replies).' },
+    { key: 'exchangemax', title: 'Speed-ups', sub: true, label: 'Exchange up to 9,999',
+      desc: "The exchange shop's quantity picker goes up to 9,999 instead of 999." },
     { key: 'guildtabs', title: 'Speed-ups', sub: true, label: 'Fast Guild Records tabs',
       desc: "Guild Records' Guild / Individual switch without the short freeze." },
     { key: 'homeloop', title: 'Fixes', label: 'No black flash on one wallpaper',
@@ -733,6 +735,10 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
       desc: 'A tap in the Victory Draw list opens the draw you tapped, also after scrolling.' },
     { key: 'steadytabs', title: 'Fixes', sub: true, label: 'Stage cards stay on your tab', def: false,
       desc: "Event stage cards stop flipping between Rewards and Battle Effects every 5 seconds." },
+    { key: 'bonustabs', title: 'Fixes', sub: true, label: 'Party screen event tabs',
+      desc: "The Party screen no longer shows a tab for every open event; a fight from one of Reunion's cards shows its own event's bonus tab." },
+    { key: 'lbkeep', title: 'Battle Fixes', label: 'Keep ally Limit gauge boosts',
+      desc: "An ally skill's Limit gauge boost isn't lost when the receiving character is in the middle of an action." },
     { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
       desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' },
     { key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
@@ -766,7 +772,7 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
   }
   // the Menu window's "Reunion Mods" buttons (as Android 1.9); each opens Settings with only the rows whose title is listed
   var GROUPS = [
-    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge'] },
+    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
     { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
     { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
     { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
@@ -4739,14 +4745,20 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
  *   drawlist   - victory-draws        a tap in the Victory Draw list opens the draw that was tapped (after scrolling)
  *   steadytabs - steady-tabs          event stage cards stay on the tab you picked (off by default)
  *   guildtabs  - fast-guild-records   Guild Records' Guild / Individual switch without the ~340 ms freeze
+ *   bonustabs  - event-bonus-tabs     Party screen: no tab per open event; a card fight shows its own event's tab
+ *   exchangemax - exchange-9999       the exchange quantity picker goes to 9,999 instead of 999
+ *   lbkeep     - keep-ally-limit      an ally skill's Limit gauge gain isn't lost when the receiver is mid-action
  */
 (function reunionPc() {
   if (!globalThis.Il2Cpp || !globalThis.Il2Cpp.__ffec) { setTimeout(reunionPc, 1000); return; }
   var I = globalThis.Il2Cpp;
   function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
   var FF = getenv('HOME') + '/Documents/ffec/ffec-features.json';
-  function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} }; }
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true };
+  var LG = getenv('HOME') + '/Documents/ffec/ffec-reunionpc.log';
+  function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
+  function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
+  var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -4759,7 +4771,9 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
   var prevOnFlag = globalThis.ffecOnFlag;
   globalThis.ffecOnFlag = function (k, v) { if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {} if (k in DEF) { on(k); ON[k] = v !== false; readAt = Date.now(); } };
 
+  flog('=== loaded ' + new Date().toISOString());
   I.perform(function () {
+    T('perform: bridge built, on main');
     var ACS = I.domain.assembly('Assembly-CSharp').image, CORE = I.domain.assembly('UnityEngine.CoreModule').image;
 
     // ============ no-wallpaper-flash (ffec-no-wallpaper-flash.js, 10-05 / #1264 11-11): with ONE home wallpaper,
@@ -4932,6 +4946,143 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
           }
         });
         log('ready (on=' + on('guildtabs') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ event-bonus-tabs (ffec-event-bonus-tabs.js, 10-23 / 10-28): 1) the Home Party button's list of every
+    // open event with bonus gear (EventWork.GetActiveEventsWithBonus) is emptied, so the Party screen stops showing ~37
+    // tabs; only its two Home lambdas' calls (by return address), so the Weapon list keeps its bonus markers. 2) A fight on
+    // one of Reunion's category cards (9902 Seasonal Quests, 9909 Crossovers...) reports the CARD as its event, which has
+    // no bonus gear: in PartySelectScreenPresenterBase`1.ExistsBattleEventBonus the fight's area is looked up in AREA_EVENT
+    // and _battleEventBaseId becomes the real event (the game then adds that one tab itself), back to the card right after
+    // SetEventBaseIds. PC: always on; here switch "bonustabs" (on). iOS: lambda ranges = bridge address + size (0x208, dump).
+    (function () {
+      var log = logger('event-bonus-tabs');
+      try {
+        T('bonustabs: EventWork');
+        var mth = I.domain.assembly('Command.Domain').image.class('Command.Work.EventWork').method('GetActiveEventsWithBonus', 1);
+        var ranges = [];
+        try {
+          T('bonustabs: HomeContentParty.<>c'); var hc = ACS.class('Command.OutGame.Home.HomeContentParty').nested('<>c'); T('bonustabs: lambdas');
+          ['<SetEvent>b__11_0', '<SetEvent>b__11_1'].forEach(function (n) { var va = hc.method(n, 1).virtualAddress; if (!va.isNull()) ranges.push([va, va.add(0x208)]); });
+        } catch (e) { log('Home Party lambdas not found (' + e + ')'); }
+        var homeOnly = ranges.length === 2, calls = 0;
+        log(homeOnly ? 'bonus list emptied for the Home Party button only (Weapon list keeps its markers)' : 'Home Party lambdas not found: every caller emptied');
+        T('bonustabs: attach GetActiveEventsWithBonus ' + mth.virtualAddress);
+        HOOK.attach(mth.virtualAddress, { onLeave: function (ret) {
+          if (!on('bonustabs')) return;
+          if (homeOnly) {
+            var ra = this.returnAddress.strip(), hit = false;
+            for (var i = 0; i < ranges.length; i++) if (ra.compare(ranges[i][0]) >= 0 && ra.compare(ranges[i][1]) < 0) hit = true;
+            if (!hit) return;
+          }
+          var n = -1; try { if (!ret.isNull()) n = ret.add(0x18).readS32(); } catch (e) {}
+          ret.replace(ptr(0));
+          if (calls++ < 10) log('event bonus list emptied (game had ' + (n < 0 ? 'none' : n) + ')');
+        } });
+        var AREA_EVENT = {"9902001":11004,"9902002":3053,"9902003":3052,"9902004":3050,"9902005":3048,"9902006":3042,"9902007":3041,"9902008":3040,"9902009":3039,"9902010":3038,"9902011":3035,"9902012":3029,"9902013":3028,"9902014":3027,"9902016":3025,"9902017":3020,"9902018":3018,"9902019":3016,"9902020":3015,"9902021":3012,"9902022":3011,"9902023":3004,"9904010":3009,"9904012":3006,"9904013":3004,"9904014":3003,"9909001":11003,"9909002":11002,"9909003":11001,"9909004":3047,"9909005":3037,"9909006":3036,"9909007":3031,"9909008":3030,"9909009":3017,"9909010":3013,"9909011":3003,"9910007":3026,"9910014":3008};
+        var seen = 0, pending = null;
+        function restore(p, id, why) { try { new I.Object(p).field('_battleEventBaseId').value = int64(id); if (seen < 40) log('event id back to card ' + id + ' (' + why + ')'); } catch (e) { log('restore failed: ' + e); } }
+        function fld(o, names) { for (var i = 0; i < names.length; i++) { var f = o.class.tryField(names[i]); if (f) return o.field(names[i]).value; } return null; }
+        function call(o, names) { for (var i = 0; i < names.length; i++) { var m = o.class.tryMethod(names[i]); if (m) return m.bind(o).invoke(); } throw new Error('no ' + names[0] + ' on ' + o.class.name); }
+        T('bonustabs: ExistsBattleEventBonus');
+        var ebb = ACS.class('Command.OutGame.Party.PartySelectScreenPresenter').parent.method('ExistsBattleEventBonus', 0);
+        T('bonustabs: attach ' + ebb.virtualAddress);
+        HOOK.attach(ebb.virtualAddress, {
+          onEnter: function (a) {
+            this.p = a[0]; this.after = 0;
+            if (a[0].isNull() || !on('bonustabs')) return;
+            try {
+              var o = new I.Object(a[0]), id = Number(o.field('_battleEventBaseId').value);
+              this.before = id;
+              if (id < 9901 || id > 9999) return;
+              var prm = fld(o, ['<ScreenSetupParameter>k__BackingField', '_ScreenSetupParameter_k__BackingField']);
+              if (prm === null || prm.isNull()) { if (seen < 20) log('card ' + id + ': no screen parameter yet'); return; }
+              var info = fld(prm, ['<EventSoloBattleInfo>k__BackingField', '_EventSoloBattleInfo_k__BackingField']);
+              if (info === null || info.isNull()) { if (seen < 20) log('card ' + id + ': ' + prm.class.name + ' has no event fight'); return; }
+              var area = Number(call(info, ['get_EventSoloAreaId', 'Command.Work.IEventSoloBattleInfo.get_EventSoloAreaId']));
+              var ev = AREA_EVENT[String(area)];
+              this.area = area;
+              if (!ev) return;
+              o.field('_battleEventBaseId').value = int64(ev);
+              this.after = ev;
+            } catch (e) { if (seen < 20) log('card lookup failed: ' + e); }
+          },
+          onLeave: function (r) {
+            if (this.after) { if (r.toInt32() & 1) pending = { p: this.p, id: this.before }; else restore(this.p, this.before, 'no bonus'); }
+            if (seen++ >= 20 || this.p.isNull() || this.before === undefined) return;
+            log('party screen: event ' + this.before + (this.area ? ' (card area ' + this.area + ')' : '') + (this.after ? ' -> real event ' + this.after : '') + ' -> own-event bonus ' + (r.toInt32() & 1 ? 'yes' : 'no'));
+          }
+        });
+        T('bonustabs: SetEventBaseIds');
+        HOOK.attach(ACS.class('Command.OutGame.Party.PartySelect').method('SetEventBaseIds', 2).virtualAddress, {
+          onLeave: function () { if (pending) { var q = pending; pending = null; restore(q.p, q.id, 'tab added'); } }
+        });
+        log('ready (on=' + on('bonustabs') + '): ' + Object.keys(AREA_EVENT).length + ' card areas mapped');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+
+    // ============ keep-ally-limit (ffec-keep-ally-limit.js, 10-14): an ally skill's "Limit gauge +N% [All Allies]"
+    // (SpecialGaugeChangeCommandEntity.OnStart) puts the gain in the receiver's RESERVE (SpecialSkillModel.
+    // AddReserveChargeRate), which the receiver's own action can throw away (ignored action / hit on an already-dead wave):
+    // Tifa mid-swing lost Cloud's +100% while idle Aerith kept it. Fix: that call goes straight into the gauge
+    // (AddChargeRate, same arguments). PC rewrote the x64 call; here AddReserveChargeRate is replaced and, only while an
+    // OnStart runs on this thread, hands the rate to AddChargeRate. (11-25: the float overload - there is also
+    // AddReserveChargeRate(Permil), which .method(name, 1) picked first.) Switch "lbkeep" (PC: on with our server).
+    (function () {
+      var log = logger('keep-ally-limit');
+      try {
+        T('lbkeep: SpecialSkillModel');
+        var SSM = ACS.class('Command.Battle.SpecialSkillModel');
+        var RES = SSM.method('AddReserveChargeRate', 1).overload('System.Single').virtualAddress, CHG = SSM.method('AddChargeRate', 1).overload('System.Single').virtualAddress;
+        var onStart = ACS.class('Command.Battle.SpecialGaugeChangeCommandEntity').method('OnStart', 0).virtualAddress;
+        var reserve = new NativeFunction(RES, 'void', ['pointer', 'float', 'pointer']), charge = new NativeFunction(CHG, 'void', ['pointer', 'float', 'pointer']);
+        T('lbkeep: attach OnStart ' + onStart);
+        var inStart = {}, n = 0;
+        HOOK.attach(onStart, { onEnter: function () { inStart[this.threadId] = (inStart[this.threadId] || 0) + 1; },
+                               onLeave: function () { if (--inStart[this.threadId] <= 0) delete inStart[this.threadId]; } });
+        var repl = new NativeCallback(function (self, rate, mi) {
+          if (inStart[Process.getCurrentThreadId()] && on('lbkeep')) {
+            charge(self, rate, NULL);
+            if (n++ < 8) log('ally Limit gain ' + (rate * 100).toFixed(0) + '% straight into the gauge');
+            return;
+          }
+          reserve(self, rate, mi);
+        }, 'void', ['pointer', 'float', 'pointer']);
+        globalThis.__ffecLbkeepKeep = repl;
+        T('lbkeep: replace ' + RES);
+        HOOK.replace(RES, repl);
+        log('ready (on=' + on('lbkeep') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ exchange-9999 (ffec-exchange-9999.js, 10-03..10-06): the exchange quantity picker goes to 9,999
+    // instead of 999. PC patched the 999s and digitsCount 3 inside the presenter; on iOS the presenter passes min(stock,
+    // 999) to ShopCheckExchangeModalView.SetupNumericStepper(isActive, setEvent, maxCount, selected, min) (x3 = maxCount),
+    // which calls NumericStepper.Setup with digitsCount 3 on the stack ([sp+4] at entry, disassembly of 0x1b15a14).
+    // A maxCount of exactly 999 becomes 9999 and, during that call only, digitsCount 3 becomes 4. (Differs from PC only
+    // for a limited listing with 999+ left, which shows 9999 - none known.) Switch "exchangemax" (PC: on with our server).
+    (function () {
+      var log = logger('exchange-9999');
+      try {
+        T('exchangemax: classes');
+        var view = ACS.class('Command.OutGame.Shop.ShopCheckExchangeModalView').method('SetupNumericStepper', 5).virtualAddress;
+        var step = ACS.class('Command.UI.NumericStepper').method('Setup', 9).virtualAddress;
+        var inView = {}, n = 0;
+        HOOK.attach(view, {
+          onEnter: function (a) {
+            this.on = false;
+            if (!on('exchangemax') || a[3].toInt32() !== 999) return;
+            a[3] = ptr(9999); this.on = true; inView[this.threadId] = true;
+            if (n++ < 10) log('exchange picker max 999 -> 9999');
+          },
+          onLeave: function () { if (this.on) delete inView[this.threadId]; }
+        });
+        T('exchangemax: attach ' + view + ' / ' + step);
+        HOOK.attach(step, { onEnter: function () {
+          if (!inView[this.threadId]) return;
+          var d = this.context.sp.add(4);
+          if (d.readS32() === 3) d.writeS32(4); else if (n < 12) log('digitsCount was ' + d.readS32() + ', left alone');
+        } });
+        log('ready (on=' + on('exchangemax') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });
