@@ -31,7 +31,7 @@ Open work is tracked as Forgejo issues on nyx/Reunion-iOS-Mods.
 - `diag/ffec-bridge.js` = frida-il2cpp-bridge's API (`globalThis.Il2Cpp`) on iOS, built on struct reads + managed
   reflection. It goes into the bundle as TEXT and is built on first `Il2Cpp.perform` (diag/ffec-bridge-lazy.js): built at
   load it made ~1 in 3 launches die during the +15 s mod load (11-25 bisect). Keep anything new out of the load path.
-  reflection (no il2cpp exports needed). A bridge-style PC/Android mod ports with its logic unchanged: swap paths/logging
+  No il2cpp exports needed. A bridge-style PC/Android mod ports with its logic unchanged: swap paths/logging
   (Documents/ffec, `send`), `Interceptor` -> `HOOK`, and keep managed calls inside `Il2Cpp.perform` or hooks (main thread).
   In the official bundle since 11-25 (device-proven). Self-test: `./assemble.sh drop/ffec-mods-test.js bridgetest` (adds
   `diag/ffec-bridge-test-logic.js`, logs `[bridge-test]`). First port through it: `diag/ffec-gcskip-logic.js`.
