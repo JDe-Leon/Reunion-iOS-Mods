@@ -26,3 +26,13 @@ Open work is tracked as Forgejo issues on nyx/Reunion-iOS-Mods.
   pump); the same cause fits the menu-groups "only the first group opens" bug.
 - iOS strips all il2cpp_* exports; use `ffecR` (diag/ffec-reflect.js) for generics, not static harvests.
 - Unity 2021.3.58f1. RVAs are for the current game build; a game update invalidates them.
+
+## Porting PC / Android mods (11-25)
+- `diag/ffec-bridge.js` = frida-il2cpp-bridge's API (`globalThis.Il2Cpp`) on iOS, built on struct reads + managed
+  reflection (no il2cpp exports needed). A bridge-style PC/Android mod ports with its logic unchanged: swap paths/logging
+  (Documents/ffec, `send`), `Interceptor` -> `HOOK`, and keep managed calls inside `Il2Cpp.perform` or hooks (main thread).
+  Not in the official bundle until device-proven: `./assemble.sh drop/ffec-mods-bridge.js bridgetest` (adds the self-test
+  `diag/ffec-bridge-test-logic.js`, logs `[bridge-test]`). First port through it: `diag/ffec-gcskip-logic.js`.
+- `diag/xport.py` = PC address translator for Reunion's hardcoded-RVA mods: `python3 -I diag/xport.py port <pc-mod.js>
+  [--draft out.js]` -> each PC RVA's C# name, iOS RVA, Android bridge line; offsets PC vs iOS; PC-only code to rewrite.
+  Needs the PC dump in `C:\Ever Crisis\pc-dump\out` (patched dumper, see the tool's docstring).

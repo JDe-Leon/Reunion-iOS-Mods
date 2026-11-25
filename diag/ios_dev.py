@@ -50,6 +50,10 @@ def tail(afc, name, n):
 
 
 def main():
+    try:  # the log has non-ASCII text (✓, —): don't die on a cp1252 console or a pipe
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
     a = sys.argv[1:] or ["status"]
     cmd = a[0]
     afc = connect()
