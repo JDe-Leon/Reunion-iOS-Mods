@@ -54,6 +54,8 @@
       desc: 'Skips the extra memory clean-up the game runs right after the one Unity already did on a screen change (a 0.1-0.25 s hitch).' },
     { key: 'fastsave', title: 'Speed-ups', sub: true, label: 'No freeze after login',
       desc: 'The NEW badges of co-op battles are saved once instead of once per battle (a ~3 s freeze after some server replies).' },
+    { key: 'exchangemax', title: 'Speed-ups', sub: true, label: 'Exchange up to 9,999',
+      desc: "The exchange shop's quantity picker goes up to 9,999 instead of 999." },
     { key: 'guildtabs', title: 'Speed-ups', sub: true, label: 'Fast Guild Records tabs',
       desc: "Guild Records' Guild / Individual switch without the short freeze." },
     { key: 'homeloop', title: 'Fixes', label: 'No black flash on one wallpaper',
@@ -62,6 +64,10 @@
       desc: 'A tap in the Victory Draw list opens the draw you tapped, also after scrolling.' },
     { key: 'steadytabs', title: 'Fixes', sub: true, label: 'Stage cards stay on your tab', def: false,
       desc: "Event stage cards stop flipping between Rewards and Battle Effects every 5 seconds." },
+    { key: 'bonustabs', title: 'Fixes', sub: true, label: 'Party screen event tabs',
+      desc: "The Party screen no longer shows a tab for every open event; a fight from one of Reunion's cards shows its own event's bonus tab." },
+    { key: 'lbkeep', title: 'Battle Fixes', label: 'Keep ally Limit gauge boosts',
+      desc: "An ally skill's Limit gauge boost isn't lost when the receiving character is in the middle of an action." },
     { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
       desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' },
     { key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
@@ -95,7 +101,7 @@
   }
   // the Menu window's "Reunion Mods" buttons (as Android 1.9); each opens Settings with only the rows whose title is listed
   var GROUPS = [
-    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge'] },
+    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
     { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
     { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
     { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
