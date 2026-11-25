@@ -50,6 +50,18 @@
       desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
     { key: 'homemusic', title: 'Home Music', label: 'Music box on Home',
       desc: 'A drop-up box in the bottom-right corner of Home: pick the song for Home and the menus that share it (or silence).' },
+    { key: 'gcskip', title: 'Speed-ups', label: 'Faster screen changes',
+      desc: 'Skips the extra memory clean-up the game runs right after the one Unity already did on a screen change (a 0.1-0.25 s hitch).' },
+    { key: 'fastsave', title: 'Speed-ups', sub: true, label: 'No freeze after login',
+      desc: 'The NEW badges of co-op battles are saved once instead of once per battle (a ~3 s freeze after some server replies).' },
+    { key: 'guildtabs', title: 'Speed-ups', sub: true, label: 'Fast Guild Records tabs',
+      desc: "Guild Records' Guild / Individual switch without the short freeze." },
+    { key: 'homeloop', title: 'Fixes', label: 'No black flash on one wallpaper',
+      desc: 'With a single Home wallpaper, the movie keeps playing instead of fading through black every few seconds.' },
+    { key: 'drawlist', title: 'Fixes', sub: true, label: 'Victory Draw list taps',
+      desc: 'A tap in the Victory Draw list opens the draw you tapped, also after scrolling.' },
+    { key: 'steadytabs', title: 'Fixes', sub: true, label: 'Stage cards stay on your tab', def: false,
+      desc: "Event stage cards stop flipping between Rewards and Battle Effects every 5 seconds." },
     { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
       desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' },
     { key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
@@ -86,7 +98,7 @@
     { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge'] },
     { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
     { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
-    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste', 'Home Music'] }
+    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
   ];
   var YELLOW = 'img_ui_common_btn_positive_yellow';
   function inGroup(it, g) { return GROUPS.some(function (x) { return x.name === g && x.titles.indexOf(it.title) >= 0; }); }

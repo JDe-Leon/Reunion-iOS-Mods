@@ -9,6 +9,8 @@
  *   homeloop   - no-wallpaper-flash   one home wallpaper: no fade through black every ~9 s
  *   fastsave   - no-save-freeze       the ~3 s freeze after some server replies (NEW-mark save written once, not per battle)
  *   drawlist   - victory-draws        a tap in the Victory Draw list opens the draw that was tapped (after scrolling)
+ *   steadytabs - steady-tabs          event stage cards stay on the tab you picked (off by default)
+ *   guildtabs  - fast-guild-records   Guild Records' Guild / Individual switch without the ~340 ms freeze
  */
 (function reunionPc() {
   if (!globalThis.Il2Cpp || !globalThis.Il2Cpp.__ffec) { setTimeout(reunionPc, 1000); return; }
@@ -16,7 +18,7 @@
   function getenv(n) { try { var g = new NativeFunction(Module.findGlobalExportByName('getenv'), 'pointer', ['pointer']); var h = g(Memory.allocUtf8String(n)); return h.isNull() ? null : h.readUtf8String(); } catch (e) { return null; } }
   var FF = getenv('HOME') + '/Documents/ffec/ffec-features.json';
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} }; }
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true };
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -119,6 +121,89 @@
           } catch (e) { log('write failed: ' + e); }
         } });
         log('ready (on=' + on('drawlist') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ steady-tabs (ffec-steady-tabs.js, 10-27, after Ed's): stage cards on the event screens flip between
+    // "Rewards" and "Battle Effects" every 5 s until a tab is tapped. The flip is a timer: StartModelUpdateTimerAsync waits
+    // _cellDisplayAutoChangeSec (5.0) then flips, which re-arms it; a tap cancels it. On entry that wait becomes 1e7 s, so
+    // the first wait never ends; leaving the screen cancels it as before. Off by default (as on PC).
+    // iOS: the presenter classes are named (dump.cs: the four EventAreaScreenPresenterBase<> subclasses + the story one)
+    // instead of scanning every class; the shared generic timer code is found through a subclass's parent. ARM64 returns
+    // the UniTask in x0/x1, so `this` is a[0] (PC checked the first two arguments; kept, it costs nothing).
+    (function () {
+      var log = logger('steady-tabs');
+      try {
+        var off = {}, addrs = {}, WAIT = 1e7, stopped = 0;
+        function note(c) { var f = c.tryField('_cellDisplayAutoChangeSec'); if (f) off[c.handle.toString()] = f.offset; }
+        ['EventAreaScreenBossPresenter', 'EventAreaScreenIdlingPresenter', 'EventAreaScreenStoryPresenter', 'EventAreaTrialScreenPresenter'].forEach(function (n) {
+          try {
+            var c = ACS.tryClass('Command.OutGame.Event.' + n) || ACS.tryClass(n); if (!c) { log('no class ' + n); return; }
+            var p = c.parent; note(c); note(p);
+            var m = p.tryMethod('StartModelUpdateTimerAsync', 1);
+            if (m && !m.virtualAddress.isNull()) addrs[m.virtualAddress.toString()] = p.name;
+          } catch (e) { log(n + ': ' + e); }
+        });
+        var story = ACS.class('Command.OutGame.Event.EventAreaStoryToCategoryScreenPresenter'); note(story);
+        var sm = story.method('StartModelUpdateTimerAsync', 1);
+        if (!sm.virtualAddress.isNull()) addrs[sm.virtualAddress.toString()] = story.name;
+        Object.keys(addrs).forEach(function (a) {
+          HOOK.attach(ptr(a), { onEnter: function (args) {
+            if (!on('steadytabs')) return;
+            for (var i = 0; i < 2; i++) {
+              try {
+                var o = args[i]; if (o.isNull()) continue;
+                var k = off[o.readPointer().toString()]; if (k === undefined) continue;
+                o.add(k).writeFloat(WAIT);
+                if (stopped++ < 5) log('card flipping stopped (' + addrs[a] + ')');
+                return;
+              } catch (e) {}
+            }
+          } });
+        });
+        log('ready (on=' + on('steadytabs') + '): ' + Object.keys(addrs).length + ' timer method(s), ' + Object.keys(off).length + ' presenter class(es)');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+
+    // ============ fast-guild-records (ffec-fast-guild-records.js, 10-03): Guild Records' Guild / Individual switch
+    // (GuildAchieveSingleContent.<SetEvent>b__5_0) froze ~340 ms: Unity calls LayoutRebuilder.MarkLayoutForRebuild for
+    // every image and text in the page, each walking up the hierarchy. While the switch runs, MarkLayoutForRebuild does
+    // nothing; right after, each page and every layout controller in them is marked once, so the layout still updates.
+    // iOS: PC wrote a `ret` byte into MarkLayoutForRebuild; here a do-nothing replacement is put in for the length of the
+    // switch only (and a safety timer takes it out if the switch never returns).
+    (function () {
+      var log = logger('fast-guild-records');
+      try {
+        var GA = ACS.class('Command.OutGame.Guild.GuildAchieveSingleContent'), sw = GA.method('<SetEvent>b__5_0', 1);
+        var LR = I.domain.assembly('UnityEngine.UI').image.class('UnityEngine.UI.LayoutRebuilder');
+        var MK = LR.method('MarkLayoutForRebuild', 1).virtualAddress, mark = new NativeFunction(MK, 'void', ['pointer', 'pointer']);
+        var ctlType = I.domain.assembly('UnityEngine.UI').image.class('UnityEngine.UI.ILayoutController').type.object;
+        var noop = new NativeCallback(function () {}, 'void', ['pointer', 'pointer']);
+        var gated = false, gatedAt = 0, fails = 0, logs = 0;
+        function gate(g) { if (g === gated) return; if (g) Interceptor.replace(MK, noop); else Interceptor.revert(MK); Interceptor.flush(); gated = g; gatedAt = Date.now(); }
+        setInterval(function () { if (gated && Date.now() - gatedAt > 250) { try { gate(false); log('safety: layout calls restored after a switch that never returned'); } catch (e) {} } }, 100);
+        HOOK.attach(sw.virtualAddress, {
+          onEnter: function (a) {
+            this.self = a[0]; this.go = false;
+            if (!on('guildtabs') || a[0].isNull()) return;
+            try { gate(true); this.go = true; this.t0 = Date.now(); } catch (e) { if (fails++ < 5) log('gate failed: ' + e); }
+          },
+          onLeave: function () {
+            if (!this.go) return;
+            try { gate(false); } catch (e) { log('restore failed: ' + e); }
+            var n = 0;
+            try {
+              var sc = new I.Object(this.self);
+              ['_guildAchieveGuildPage', '_guildAchieveIndividualPage'].forEach(function (f) {
+                var pg = sc.field(f).value; if (pg.isNull()) return;
+                mark(pg.method('get_transform').invoke().handle, NULL); n++;
+                var arr = pg.method('GetComponentsInChildren', 2).overload('System.Type', 'System.Boolean').invoke(ctlType, false);
+                for (var i = 0; i < arr.length; i++) { mark(arr.get(i).method('get_transform').invoke().handle, NULL); n++; }
+              });
+            } catch (e) { if (fails++ < 5) log('re-mark failed: ' + e); }
+            if (logs++ < 5) log('switch ' + (Date.now() - this.t0) + ' ms, ' + n + ' layout parts re-marked');
+          }
+        });
+        log('ready (on=' + on('guildtabs') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });
