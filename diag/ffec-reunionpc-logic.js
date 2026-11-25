@@ -3,7 +3,8 @@
  * (resolved through the bridge, so a game update doesn't break them), Documents/ffec paths, send() logging, HOOK instead
  * of Interceptor, and no PC-only checks (hosts file, x64 byte checks). Switches: ffec-features.json or the live switch
  * (globalThis.ffecOnFlag), same keys as PC.
- * Not ported: skip-logos - on iOS the mods load ~12 s after launch (after the monitor freeze), usually after the logos.
+ * Not ported: short-stage-cards (owner-only on PC: the launcher strips cardheight).
+ * Also not ported: skip-logos - on iOS the mods load ~12 s after launch (after the monitor freeze), usually after the logos.
  *   plain-asset-list - tried 11-25: with the asset list saved plain, an update's new asset never finished loading
  *   (black screen after the title, one crash at start); iOS has no launcher tidying that file as PC's does.
  *   homeloop   - no-wallpaper-flash   one home wallpaper: no fade through black every ~9 s
@@ -13,9 +14,10 @@
  *   guildtabs  - fast-guild-records   Guild Records' Guild / Individual switch without the ~340 ms freeze
  *   bonustabs  - event-bonus-tabs     Party screen: no tab per open event; a card fight shows its own event's tab
  *   exchangemax - exchange-9999       the exchange quantity picker goes to 9,999 instead of 999
- *   eventseen  - skip-card-intros     Reunion's cards (9890..9999) open without their first-time intro
+ *   eventseen  - skip-card-intros     Reunion's cards (9890..9999) open without their first-time intro (off: owner-only on PC)
  *   makoheader - mako-gem-header      Mako Gem Exchange's header shows the open tab's own gems
  *   synthpages - synthesis-pages      Synthesis cards keep their orb; page 2 no longer shows "--" cards
+ *   tutorialskip - close-tutorials    picture tutorials close by themselves (off by default, as on PC)
  *   lbkeep     - keep-ally-limit      an ally skill's Limit gauge gain isn't lost when the receiver is mid-action
  */
 (function reunionPc() {
@@ -27,7 +29,7 @@
   function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
   var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: true, makoheader: true, synthpages: true };
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -357,7 +359,7 @@
     // ============ skip-card-intros (ffec-skip-card-intros.js, 10-13): Reunion's cards 9890..9999 (Event Stories,
     // Escalation, ...) are marked as already opened, so their first open plays no intro movie / Event Info sheet. Once per
     // game start, on OutGameSaveParameter.GetOrCreate's first answer: AddFirstOpenedEventBaseId for each id, then
-    // SaveIfDirty. Switch "eventseen" (PC: launcher-set; here on).
+    // SaveIfDirty. Switch "eventseen" (off by default: on PC it is an owner-only card mod, ff7ec-connect.ps1 Add-CardKeys).
     (function () {
       var log = logger('skip-card-intros');
       try {
@@ -471,6 +473,45 @@
           }
         });
         log('ready (on=' + on('synthpages') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ close-tutorials (ffec-close-tutorials.js, 10-04): the game's picture tutorials (ImageTutorialModalPresenter,
+    // e.g. "Force Gauge: Eclipse") close by themselves; Help opened with a "?" button (_isHelp) is left alone. PC pressed
+    // OK/Next through the Steam Enter-key path, which iOS doesn't have. Here: the window's own OK handler
+    // <SetEvent>b__27_0 (disassembly: _enterSubject.OnNext(1), what OK does on any page) is called on the main thread
+    // 400 ms after ModalWillOpen, then every 250 ms until IsClosed (30 tries). Switch "tutorialskip" (PC default: off).
+    (function () {
+      var log = logger('close-tutorials');
+      try {
+        var P = ACS.class('Command.OutGame.ImageTutorialModalPresenter');
+        var okFn = new NativeFunction(P.method('<SetEvent>b__27_0', 1).virtualAddress, 'void', ['pointer', 'pointer', 'pointer']);
+        var isClosed = P.method('get_IsClosed', 0), helpOff = P.field('_isHelp').offset, closed = 0, fails = 0;
+        function step(h, n, presses) {
+          setTimeout(function () {
+            I.perform(function () {
+              try {
+                var o = new I.Object(h);
+                if (isClosed.bind(o).invoke()) { if (closed++ < 5) log('tutorial closed by itself (' + presses + ' OK press' + (presses === 1 ? '' : 'es') + ')'); return; }
+                if (n >= 30) { log('still open after 30 tries - left to the player'); return; }
+                okFn(h, NULL, NULL);
+                step(h, n + 1, presses + 1);
+              } catch (e) { if (fails++ < 8) log('press failed: ' + e); }
+            });
+          }, n === 0 ? 400 : 250);
+        }
+        T('tutorialskip: attach ModalWillOpen');
+        HOOK.attach(P.method('ModalWillOpen', 0).virtualAddress, {
+          onEnter: function (a) { this.self = a[0]; },
+          onLeave: function () {
+            if (this.self.isNull() || !on('tutorialskip')) return;
+            try {
+              if (this.self.readPointer().equals(P.handle) === false) return;
+              if (this.self.add(helpOff).readU8()) return;
+              step(this.self, 0, 0);
+            } catch (e) { if (fails++ < 8) log('open hook failed: ' + e); }
+          }
+        });
+        log('ready (on=' + on('tutorialskip') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });
