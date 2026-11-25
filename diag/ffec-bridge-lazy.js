@@ -1,0 +1,34 @@
+/* ffec-bridge lazy loader (11-25). The bridge (ffec-bridge.js) is carried as TEXT and built only when a mod first calls
+ * Il2Cpp.perform / mainThread.schedule - on the main thread, after the mods have loaded. At load this defines a 3-key
+ * stub and nothing else, so the bundle's load is the same as before the bridge existed. (With the bridge built at load,
+ * launches died during the +15 s mod load more often: 11-25 bisect, this morning's bundle 0/6 vs + bridge 1/7 and
+ * 3/9 for the session's bundles. The bridge runs no game code at load, so the cause is indirect; this removes it.)
+ * A mod that captured the stub (var I = globalThis.Il2Cpp) gets the real API copied onto it when the bridge is built.
+ * assemble.sh replaces __FFEC_BRIDGE_SRC__ with ffec-bridge.js as a JSON string. */
+(function () {
+  var SRC = __FFEC_BRIDGE_SRC__, real = null;
+  function ensure() {
+    if (real) return real;
+    new Function('send', 'console', SRC)(send, console);
+    var r = globalThis.Il2Cpp;
+    if (!r || r === stub || !r.domain) throw new Error('ffec-bridge did not build');
+    Object.getOwnPropertyNames(r).forEach(function (k) {
+      if (k === 'perform' || k === 'mainThread' || k === '__stub') return;
+      Object.defineProperty(stub, k, Object.getOwnPropertyDescriptor(r, k));
+    });
+    return (real = r);
+  }
+  function onMainP(block) {
+    return new Promise(function (resolve, reject) {
+      (function go() {
+        if (!globalThis.ffecR) { setTimeout(go, 500); return; }
+        globalThis.ffecR.onMain(function () {
+          try { ensure(); resolve(block()); }
+          catch (e) { try { send('[bridge] ! perform: ' + (e.stack || e)); } catch (_) {} reject(e); }
+        });
+      })();
+    });
+  }
+  var stub = { __ffec: true, __stub: true, perform: onMainP, mainThread: { schedule: onMainP } };
+  globalThis.Il2Cpp = stub;
+})();

@@ -5,7 +5,8 @@
 #                                   "coop" is still accepted and means the default)
 #   ./assemble.sh out.js bridgetest  -> + the Il2Cpp bridge self-test (logs [bridge-test] PASS/FAIL ~10 s after launch)
 #   (flags combine: ./assemble.sh drop/ffec-mods-test.js nocoop bridgetest)
-# ffec-bridge.js (frida-il2cpp-bridge API on iOS, device-proven 11-25) is always in, right after ffecR.
+# ffec-bridge.js (frida-il2cpp-bridge API on iOS, device-proven 11-25) is always in, right after ffecR, as text built on
+# first use (diag/ffec-bridge-lazy.js).
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT="${1:-drop/ffec-mods.js}"
@@ -24,8 +25,12 @@ MODS+=(ffec-gcskip-logic ffec-reunionpc-logic)
   cat $D/ffec-adapter.js; echo
   printf 'var __MAP='; cat $D/ffec-namemap-mods.json; printf ';\n'
   cat $D/ffec-reflect.js; echo
-  cat $D/ffec-bridge.js; echo
+  # the bridge goes in as text, built on first use (ffec-bridge-lazy.js explains why)
+  python3 -I -c 'import json,sys; s=open(sys.argv[1],encoding="utf-8").read(); print(s.replace("var SRC = __FFEC_BRIDGE_SRC__", "var SRC = " + json.dumps(open(sys.argv[2],encoding="utf-8").read())), end="")' $D/ffec-bridge-lazy.js $D/ffec-bridge.js; echo
   for m in "${MODS[@]}"; do cat "$D/$m.js"; echo; done
 } > "$OUT"
-if command -v node >/dev/null; then node --check "$OUT"; fi
+if command -v node >/dev/null; then node --check "$OUT"
+elif command -v py.exe >/dev/null; then   # no node in WSL: Windows Python's esprima (11-25: a bundle that didn't parse ran no mods at all)
+  py.exe -3.11 -I -c "import esprima,sys; esprima.parseScript(open(sys.argv[1],encoding='utf-8').read())" "$(wslpath -w "$OUT")" || { echo "!! $OUT does not parse"; exit 1; }
+fi
 echo "wrote $OUT ($(wc -l < "$OUT") lines)"

@@ -25,7 +25,7 @@
  */
 (function ffecBridge() {
   if (!Process.findModuleByName('UnityFramework') || !globalThis.ffecR) { setTimeout(ffecBridge, 1000); return; }
-  if (globalThis.Il2Cpp && globalThis.Il2Cpp.__ffec) return;
+  if (globalThis.Il2Cpp && globalThis.Il2Cpp.__ffec && !globalThis.Il2Cpp.__stub) return;   // the lazy stub (ffec-bridge-lazy.js) is replaced
   var R = globalThis.ffecR, mod = Process.getModuleByName('UnityFramework'), base = mod.base, P = 'pointer';
   function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
   function say(s) { try { send('[bridge] ' + s); } catch (e) {} }
