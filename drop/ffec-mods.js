@@ -735,6 +735,12 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
       desc: 'A tap in the Victory Draw list opens the draw you tapped, also after scrolling.' },
     { key: 'steadytabs', title: 'Fixes', sub: true, label: 'Stage cards stay on your tab', def: false,
       desc: "Event stage cards stop flipping between Rewards and Battle Effects every 5 seconds." },
+    { key: 'eventseen', title: 'Fixes', sub: true, label: 'Skip Reunion card intros',
+      desc: "Reunion's event cards open straight away, without the first-time intro movie and Event Info sheet." },
+    { key: 'makoheader', title: 'Fixes', sub: true, label: 'Mako Gem tab header',
+      desc: "Mako Gem Exchange's header shows the open tab's own gems instead of every gem." },
+    { key: 'synthpages', title: 'Fixes', sub: true, label: 'Synthesis card fixes',
+      desc: 'Synthesis cards keep their orb animation, and page 2 no longer shows blank "--" cards after Claim All.' },
     { key: 'bonustabs', title: 'Fixes', sub: true, label: 'Party screen event tabs',
       desc: "The Party screen no longer shows a tab for every open event; a fight from one of Reunion's cards shows its own event's bonus tab." },
     { key: 'lbkeep', title: 'Battle Fixes', label: 'Keep ally Limit gauge boosts',
@@ -4747,6 +4753,9 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
  *   guildtabs  - fast-guild-records   Guild Records' Guild / Individual switch without the ~340 ms freeze
  *   bonustabs  - event-bonus-tabs     Party screen: no tab per open event; a card fight shows its own event's tab
  *   exchangemax - exchange-9999       the exchange quantity picker goes to 9,999 instead of 999
+ *   eventseen  - skip-card-intros     Reunion's cards (9890..9999) open without their first-time intro
+ *   makoheader - mako-gem-header      Mako Gem Exchange's header shows the open tab's own gems
+ *   synthpages - synthesis-pages      Synthesis cards keep their orb; page 2 no longer shows "--" cards
  *   lbkeep     - keep-ally-limit      an ally skill's Limit gauge gain isn't lost when the receiver is mid-action
  */
 (function reunionPc() {
@@ -4758,7 +4767,7 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
   function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
   var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true };
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: true, makoheader: true, synthpages: true };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -5083,6 +5092,125 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
           if (d.readS32() === 3) d.writeS32(4); else if (n < 12) log('digitsCount was ' + d.readS32() + ', left alone');
         } });
         log('ready (on=' + on('exchangemax') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ skip-card-intros (ffec-skip-card-intros.js, 10-13): Reunion's cards 9890..9999 (Event Stories,
+    // Escalation, ...) are marked as already opened, so their first open plays no intro movie / Event Info sheet. Once per
+    // game start, on OutGameSaveParameter.GetOrCreate's first answer: AddFirstOpenedEventBaseId for each id, then
+    // SaveIfDirty. Switch "eventseen" (PC: launcher-set; here on).
+    (function () {
+      var log = logger('skip-card-intros');
+      try {
+        var osp = ACS.class('Command.Save.OutGameSaveParameter'), done = false;
+        T('eventseen: attach GetOrCreate');
+        HOOK.attach(osp.method('GetOrCreate', 0).virtualAddress, { onLeave: function (r) {
+          if (done || r.isNull()) return;
+          done = true;
+          if (!on('eventseen')) { log('off'); return; }
+          try {
+            var o = new I.Object(r), add = o.method('AddFirstOpenedEventBaseId', 1), n = 0;
+            for (var id = 9890; id <= 9999; id++) if (add.invoke(int64(id))) n++;
+            if (n) o.method('SaveIfDirty', 0).invoke();
+            log(n + ' Reunion cards (9890..9999) newly marked as opened');
+          } catch (e) { log('seed failed: ' + e); }
+        } });
+        log('ready (on=' + on('eventseen') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+
+    // ============ mako-gem-header (ffec-mako-gem-header.js, 10-30): Mako Gem Exchange's header shows the open tab's own
+    // gems. While ShopMultipleContent.RefreshCurrentShop runs on a tab in TABS (_shopId +0x78, same on iOS), its
+    // display-item predicate <>c.<RefreshCurrentShop>b__13_0 answers: the Universal gem and the tab's own gems, nothing
+    // else (Ultimate Weapons / Gem Swap: the Universal only). Switch "makoheader" (on).
+    (function () {
+      var log = logger('mako-gem-header');
+      try {
+        var UNIVERSAL = 1000013;
+        var TABS = {"235001":[1001047,1001054],"235002":[1002036,1002044],"235003":[1003040,1003051],"235004":[1004036,1004044],
+          "235005":[1005041,1005045],"235006":[1006032,1006043],"235007":[1007032,1007037],"235008":[1008025,1008029],"235009":[1009025],
+          "235020":[1020028,1020041],"235049":[1049027,1049042],"235050":[1050027],"235051":[1051029],"235052":[1052032,1052036],
+          "235056":[1056025],"235060":[1060008],"235101":[1000001],"235103":[1000003],"235104":[1000004],"235105":[1000005],
+          "235106":[1000006],"235107":[1000007],"235108":[1000008],"235110":[1000009],"235113":[1000010],"235116":[1000011],"235121":[1000012],
+          "235124":[],"235125":[]};
+        T('makoheader: classes');
+        var smc = ACS.class('Command.OutGame.Shop.ShopMultipleContent');
+        var refresh = smc.method('RefreshCurrentShop', 3).virtualAddress, pred = smc.nested('<>c').method('<RefreshCurrentShop>b__13_0', 1).virtualAddress;
+        var cur = [], fails = 0, n = 0;
+        T('makoheader: attach ' + refresh + ' / ' + pred);
+        HOOK.attach(refresh, { onEnter: function (a) { cur.push(a[0]); }, onLeave: function () { cur.pop(); } });
+        HOOK.attach(pred, {
+          onEnter: function (a) { this.x = a[1]; },
+          onLeave: function (r) {
+            if (!cur.length || !on('makoheader')) return;
+            try {
+              var tab = cur[cur.length - 1].add(0x78).readS64().toString(), own = TABS[tab];
+              if (!own || this.x.isNull()) return;
+              var id = Number(new I.Object(this.x).method('get_ItemId', 0).invoke().toString());
+              var show = id === UNIVERSAL || own.indexOf(id) >= 0;
+              r.replace(ptr(show ? 1 : 0));
+              if (show && n++ < 10) log('tab ' + tab + ': header shows ' + id);
+            } catch (e) { if (fails++ < 5) log('predicate: ' + e); }
+          }
+        });
+        log('ready (on=' + on('makoheader') + ', ' + Object.keys(TABS).length + ' tabs)');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+
+    // ============ synthesis-pages (ffec-synthesis-pages.js v6, 10-30 / 11-04): two Synthesis card bugs. 1) After
+    // SynthesisCellPresenter.UpdateData a running / finished card (type 2/3) replays its orb (PlaySynthesisAnimation(true)),
+    // which UpdateData always cancels. 2) Page 2 (slots 6-10, our --craft-max 10) after Claim All + Synthesize All: a card
+    // whose model says Empty while its slot store is running gets Synthesis / Acceptance before it draws (no "--" card).
+    // Field reads/writes only before; one game call after. PC: no switch; here "synthpages" (on).
+    (function () {
+      var log = logger('synthesis-pages');
+      try {
+        var EMPTY = 1, SYNTHESIS = 2, ACCEPTANCE = 3, replays = 0, fixes = 0;
+        function rpValue(rp) { return rp.handle.add(rp.field('value').offset); }
+        T('synthpages: classes');
+        var cell = ACS.class('Command.OutGame.Synthesis.SynthesisCellPresenter');
+        HOOK.attach(cell.method('UpdateData', 3).virtualAddress, {
+          onEnter: function (a) {
+            this.c = a[0];
+            if (!on('synthpages')) { this.c = NULL; return; }
+            try {
+              if (a[1].isNull()) return;
+              var m = new I.Object(a[1]);
+              var vt = m.field('<SynthesisViewType>k__BackingField').value;
+              if (!vt || vt.isNull()) return;
+              var at = rpValue(vt);
+              if (at.readS32() !== EMPTY) return;
+              var ip = m.field('<SynthesisInfo>k__BackingField').value;
+              if (!ip || ip.isNull()) return;
+              var infoPtr = ip.handle.add(ip.field('value').offset).readPointer();
+              if (infoPtr.isNull()) return;
+              var info = new I.Object(infoPtr);
+              var fe = info.class.tryField('<IsEmpty>k__BackingField'), fc = info.class.tryField('<CraftType>k__BackingField');
+              var fd = info.class.tryField('<CalcCompleteDateTime>k__BackingField'), fr = info.class.tryField('<MateriaRecipeInfo>k__BackingField');
+              if (!fe || !fc || !fd) return;
+              if (info.handle.add(fe.offset).readU8() !== 0) return;
+              var craft = info.handle.add(fc.offset).readS32();
+              if (craft !== 1 && craft !== 2) return;
+              if (!fr || info.handle.add(fr.offset).readPointer().isNull()) return;
+              var done = info.handle.add(fd.offset).readS64().toNumber() < Date.now();
+              at.writeS32(done ? ACCEPTANCE : SYNTHESIS);
+              var ic = m.field('<IsComplete>k__BackingField').value;
+              if (ic && !ic.isNull()) rpValue(ic).writeU8(done ? 1 : 0);
+              if (fixes++ < 30) log('slot ' + m.field('<CraftIndex>k__BackingField').value + ': stale Empty model -> ' + (done ? 'Acceptance' : 'Synthesis') + ' before drawing');
+            } catch (e) { log('! before update: ' + e); }
+          },
+          onLeave: function () {
+            try {
+              if (this.c.isNull()) return;
+              var c = new I.Object(this.c), m = c.field('_cellModel').value;
+              if (!m || m.isNull()) return;
+              var t = rpValue(m.field('<SynthesisViewType>k__BackingField').value).readS32();
+              if (t !== SYNTHESIS && t !== ACCEPTANCE) return;
+              c.method('PlaySynthesisAnimation', 1).invoke(true);
+              if (replays++ < 20) log('slot ' + m.field('<CraftIndex>k__BackingField').value + ' type ' + t + ': animation replayed after update');
+            } catch (e) { log('! after update: ' + e); }
+          }
+        });
+        log('ready (on=' + on('synthpages') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });
