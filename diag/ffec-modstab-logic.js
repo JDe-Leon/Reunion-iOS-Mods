@@ -27,6 +27,9 @@
   var FPS_V = [30, 60, 120];
   var FPS = { min: 0, max: 2, step: 1, fmt: function (c) { return String(FPS_V[c] || 30); }, save: function (c) { return FPS_V[c] || 30; },
               load: function (j) { var i = FPS_V.indexOf(Number(j.fps)); return i < 0 ? 0 : i; } };
+  var SHOP_V = [3, 4, 5];
+  var SHOPCOLS = { min: 0, max: 2, step: 1, fmt: function (c) { return String(SHOP_V[c] || 3); }, save: function (c) { return SHOP_V[c] || 3; },
+                   load: function (j) { var i = SHOP_V.indexOf(Number(j.shopcols)); return i < 0 ? 0 : i; } };
   var OUT_V = ['pair', 'mix', 'off'], OUT_T = ['Matched', 'Random', 'Default'];
   // one pips row for the two drawoutfit flags (the drawoutfit mod reads drawoutfit / drawoutfitmix)
   var OUTFIT = { min: 0, max: 2, step: 1, fmt: function (c) { return OUT_T[c] || 'Matched'; }, save: function (c) { return OUT_V[c] || 'pair'; },
@@ -107,6 +110,8 @@
       desc: 'The exchange quantity picker goes up to 9,999 instead of 999.' },
     { grp: 'Menus', key: 'steadytabs', title: 'Menu Behaviour', sub: true, label: 'Stage cards stay on your tab', def: false,
       desc: 'Stage cards stop flipping between Rewards and Battle Effects.' },
+    { grp: 'Menus', key: 'shopcols', kind: 'pips', st: SHOPCOLS, title: 'Menu Behaviour', sub: true, label: 'Shop items per row',
+      desc: 'Reopen the shop to see it.' },
     { grp: 'Menus', key: 'partyshare', title: 'Menu Behaviour', sub: true, label: 'Party Copy/Paste Team Codes',
       desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
     { grp: 'Menus', key: 'homemusic', title: 'Menu Behaviour', sub: true, label: 'Music Box on Home',
@@ -366,7 +371,8 @@
     var list = [];
     ITEMS.filter(function (it) { return !win || inGroup(it, win); }).forEach(function (it) {
       if (it.kind === 'pips') {
-        try { var mp = makePips(pg, it); if (mp) list.push({ t: mp.t, go: goOf(mp.t), sw: null, it: it, bottom: mp.bottom }); }
+        try { var mp = makePips(pg, it); if (mp) { if (it.sub) try { subRow(mp.t, [mp.bottom]); } catch (e) { mlog('sub pips ' + it.key + ': ' + e); }   // 11-26: Shop items per row, under Menu Behaviour
+          list.push({ t: mp.t, go: goOf(mp.t), sw: null, it: it, bottom: mp.bottom }); } }
         catch (e) { mlog('pips ' + it.key + ': ' + (e.stack || e)); }
         return;
       }
