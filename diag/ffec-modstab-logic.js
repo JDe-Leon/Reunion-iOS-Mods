@@ -24,112 +24,93 @@
   var RETRY_V = ['ask', 'retry', 'quit'], RETRY_T = ['Ask', 'Retry', 'Quit'];
   var RETRY = { min: 0, max: 2, step: 1, fmt: function (c) { return RETRY_T[c] || 'Ask'; }, save: function (c) { return RETRY_V[c] || 'ask'; },
                 load: function (j) { var i = RETRY_V.indexOf(j.storyretry); return i < 0 ? 0 : i; } };
+  var OUT_V = ['pair', 'mix', 'off'], OUT_T = ['Matched', 'Random', 'Default'];
+  // one pips row for the two drawoutfit flags (the drawoutfit mod reads drawoutfit / drawoutfitmix)
+  var OUTFIT = { min: 0, max: 2, step: 1, fmt: function (c) { return OUT_T[c] || 'Matched'; }, save: function (c) { return OUT_V[c] || 'pair'; },
+                 load: function (j) { return j.drawoutfitmix === true ? 1 : j.drawoutfit !== false ? 0 : 2; },
+                 apply: function (c) { writeFeat('drawoutfitmix', c === 1); writeFeat('drawoutfit', c !== 2); } };
+  // 11-26 (owner): the menu laid out as PC Reunion's. grp = the Menu button it sits under; a new title starts a section.
   var ITEMS = [
-    { key: 'iconrows', title: 'Buff/Debuff Icons', label: 'Show all icons',
-      desc: 'Every buff and debuff at once, 7 to a row, up to 3 rows, instead of 6 at a time. From the next fight.' },
-    { key: 'bufftimers', title: 'Buff/Debuff Icons', sub: true, label: 'Countdown on icons (timers)',
-      desc: 'A seconds countdown on each buff, debuff and status icon for its last 9 seconds.' },
-    { key: 'atbeven', title: 'ATB Segments', label: 'Even ATB segments',
-      desc: 'Extra ATB (from memoria etc.) gets segments as wide as the normal ones; shows up to 10. From the next fight.' },
-    { key: 'lbskip', title: 'Animation Skips', label: 'Limit Break skip button',
+    { grp: 'Battle', key: 'lbskip', title: 'Skips', label: 'Limit Break skip button',
       desc: 'Solo fights: a skip button on your limit breaks. Races to the final hit, shows it and its damage, then ends.' },
-    { key: 'bossskip', title: 'Animation Skips', sub: true, label: 'Enemy Skill skip button',
+    { grp: 'Battle', key: 'bossskip', title: 'Skips', sub: true, label: 'Enemy Skill skip button',
       desc: 'Solo fights: a skip button on boss skills. Races to the last hit, shows it and its damage, then ends.' },
-    { key: 'enemy', title: 'Animation Skips', sub: true, label: 'Boss movie skip button',
-      desc: 'A skip button on boss skill movies in battle. Solo fights.' },
-    { key: 'battleautoskip', title: 'Animation Skips', sub: true, def: false, label: 'Press skip by itself',
-      desc: 'Limit breaks, enemy skills and battle movies skip on their own. Solo fights.' },
-    { key: 'intro', title: 'Battle', def: false, label: 'Auto-skip battle intros',
+    { grp: 'Battle', key: 'enemy', title: 'Skips', sub: true, label: 'Boss movie skip button',
+      desc: 'A skip button on boss skill movies in battle.' },
+    { grp: 'Battle', key: 'battleautoskip', title: 'Skips', sub: true, def: false, label: 'Press skip by itself',
+      desc: 'Limit breaks, enemy skills and battle movies skip on their own.' },
+    { grp: 'Battle', key: 'intro', title: 'Skips', sub: true, def: false, label: 'Auto-skip battle intros',
       desc: 'Solo fights: the boss entrance plays briefly, then skips.' },
-    { key: 'speed', kind: 'stepper', st: LBSPEED, title: 'Battle Speed', label: 'Limit break speed',
-      desc: 'How fast a skipped limit break or enemy skill races to its end, from x1.5 to x6.0 (x6.0 = as before).' },
-    { key: 'turbo', kind: 'stepper', st: TURBO, title: 'Battle Speed', sub: true, label: 'Battle speed',
-      desc: 'Solo fights run faster on top of the game\'s own speed button, from x1 (normal speed) to x3. From the next fight.' },
-    { key: 'drawmovieskip', title: 'Draws', def: false, label: 'Skip button on weapon/outfit movies',
-      desc: 'New weapon and outfit movies get a skip button.' },
-    { key: 'introautotap', title: 'Draws', sub: true, def: false, label: 'Auto-tap when Cloud faces the enemy',
-      desc: "The draw intro's standoff goes on by itself." },
-    { key: 'drawautotap', title: 'Draws', sub: true, def: false, label: 'Auto-tap the orbs and weapons',
-      desc: 'Every "Tap" in a draw is tapped for you.' },
-    { key: 'drawskipall', title: 'Draws', sub: true, def: false, label: 'Skip button skips new weapons too',
-      desc: "One press of the draw's skip button skips every card, new weapons included." },
-    { key: 'drawoutfit', title: 'Draw Intro Outfit', label: 'Matching outfit + sword', excl: 'drawoutfitmix',
-      desc: 'Draw intros show the swordsman in a random outfit holding that outfit\'s own sword.' },
-    { key: 'drawoutfitmix', title: 'Draw Intro Outfit', sub: true, label: 'Random outfit + sword', def: false, excl: 'drawoutfit',
-      desc: 'A random outfit and a random sword, picked separately. Only one of these two can be on.' },
-    { key: 'drawch_cloud', title: 'Draw Intro Swordsman', label: 'Cloud',
-      desc: 'Who fights in the draw intro: one of the characters switched on here, picked at random each time (all off: Cloud), in one of his outfits with the sword set above.' },
-    { key: 'drawch_zack', title: 'Draw Intro Swordsman', sub: true, label: 'Zack', def: false, desc: 'Zack in one of his outfits.' },
-    { key: 'drawch_ysephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Young Sephiroth', def: false, desc: 'Sephiroth (Shinra\'s Hero) in one of his outfits.' },
-    { key: 'drawch_sephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Sephiroth', def: false, desc: 'Sephiroth (Original) in one of his outfits.' },
-    { key: 'drawch_angeal', title: 'Draw Intro Swordsman', sub: true, label: 'Angeal', def: false, desc: 'Angeal in one of his outfits.' },
-    { key: 'drawch_glenn', title: 'Draw Intro Swordsman', sub: true, label: 'Glenn', def: false, desc: 'Glenn in one of his outfits, with his axe.' },
-    { key: 'drawch_matt', title: 'Draw Intro Swordsman', sub: true, label: 'Matt', def: false, desc: 'Matt in one of his outfits.' },
-    { key: 'stampskip', title: 'Stamp Sheet', def: false, label: 'Skip the chocobo stamp movie',
-      desc: "The stamp sheet movie's skip button skips all of it." },
-    { key: 'stampautotap', title: 'Stamp Sheet', sub: true, def: false, label: 'Auto-tap the stamp sheet',
-      desc: 'The stamp sheet after a draw closes by itself.' },
-    { key: 'stampsheetskip', title: 'Stamp Sheet', sub: true, label: 'Skip to the final stamp',
-      desc: 'Tap the screen while the stamp sheet after a draw is stamping: it races to the last stamp.' },
-    { key: 'menuspeed', title: 'Menu Behaviour', def: false, label: 'Faster menu animations',
-      desc: 'Menu pop-ups and panel slides play twice as fast.' },
-    { key: 'unlockskip', title: 'Skips', def: false, label: 'Skip button on new limit break movies',
-      desc: 'The movie for a newly unlocked limit break gets a skip button.' },
-    { key: 'tutorialskip', title: 'Skips', sub: true, def: false, label: 'Close tutorials automatically',
-      desc: 'Picture tutorials (like "Force Gauge: Eclipse") close by themselves. Help opened with a ? button stays.' },
-    { key: 'noticesnew', title: 'Notices', label: 'Open only for new notices',
-      desc: 'The notices window opens by itself after login only when there\'s a notice you haven\'t read. The notices button still opens it.' },
-    { key: 'fastdl', title: 'Downloads', label: 'Fast downloads',
-      desc: 'Up to 32 downloads at once instead of 8 while the game starts up. From the next time the game starts.' },
-    { key: 'partyshare', title: 'Party Copy / Paste', label: 'Team codes',
-      desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
-    { key: 'homemusic', title: 'Home Music', label: 'Music box on Home',
-      desc: 'A drop-up box in the bottom-right corner of Home: pick the song for Home and the menus that share it (or silence).' },
-    { key: 'gcskip', title: 'Speed-ups', label: 'Faster screen changes',
-      desc: 'Skips the extra memory clean-up the game runs right after the one Unity already did on a screen change (a 0.1-0.25 s hitch).' },
-    { key: 'fastsave', title: 'Speed-ups', sub: true, label: 'No freeze after login',
-      desc: 'The NEW badges of co-op battles are saved once instead of once per battle (a ~3 s freeze after some server replies).' },
-    { key: 'exchangemax', title: 'Speed-ups', sub: true, label: 'Exchange up to 9,999',
-      desc: "The exchange shop's quantity picker goes up to 9,999 instead of 999." },
-    { key: 'guildtabs', title: 'Speed-ups', sub: true, label: 'Fast Guild Records tabs',
-      desc: "Guild Records' Guild / Individual switch without the short freeze." },
-    { key: 'homeloop', title: 'Fixes', label: 'No black flash on one wallpaper',
-      desc: 'With a single Home wallpaper, the movie keeps playing instead of fading through black every few seconds.' },
-    { key: 'drawlist', title: 'Fixes', sub: true, label: 'Victory Draw list taps',
-      desc: 'A tap in the Victory Draw list opens the draw you tapped, also after scrolling.' },
-    { key: 'steadytabs', title: 'Fixes', sub: true, label: 'Stage cards stay on your tab', def: false,
-      desc: "Event stage cards stop flipping between Rewards and Battle Effects every 5 seconds." },
-    { key: 'eventseen', title: 'Fixes', sub: true, def: false, label: 'Skip Reunion card intros',
-      desc: "Reunion's event cards open straight away, without the first-time intro movie and Event Info sheet." },
-    { key: 'makoheader', title: 'Fixes', sub: true, label: 'Mako Gem tab header',
-      desc: "Mako Gem Exchange's header shows the open tab's own gems instead of every gem." },
-    { key: 'synthpages', title: 'Fixes', sub: true, label: 'Synthesis card fixes',
-      desc: 'Synthesis cards keep their orb animation, and page 2 no longer shows blank "--" cards after Claim All.' },
-    { key: 'exshadow', title: 'Fixes', sub: true, label: 'Text shadows',
-      desc: 'A soft shadow under text on Exchange tiles, in the shop window and in the Menu, so it reads on busy art.' },
-    { key: 'menuclean', title: 'Fixes', sub: true, label: 'Hide Season Pass in the Menu',
-      desc: 'The Menu window no longer shows the Season Pass button.' },
-    { key: 'bonustabs', title: 'Fixes', sub: true, label: 'Party screen event tabs',
-      desc: "The Party screen no longer shows a tab for every open event; a fight from one of Reunion's cards shows its own event's bonus tab." },
-    { key: 'lbkeep', title: 'Battle Fixes', label: 'Keep ally Limit gauge boosts',
-      desc: "An ally skill's Limit gauge boost isn't lost when the receiving character is in the middle of an action." },
-    { key: 'maxdamage', title: 'Max Damage Challenge', label: 'Fight on the phone',
-      desc: 'Max Damage Challenge fights run on the phone instead of a battle server (our servers have none).' },
-    { key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
+    { grp: 'Battle', key: 'speed', kind: 'stepper', st: LBSPEED, title: 'Battle Speed', label: 'Limit Break speed',
+      desc: 'How fast a skipped Limit Break plays.' },
+    { grp: 'Battle', key: 'turbo', kind: 'stepper', st: TURBO, title: 'Battle Speed', sub: true, label: 'Battle turbo',
+      desc: 'Speeds up solo fights, from the next fight.' },
+    { grp: 'Battle', key: 'atbeven', title: 'Battle HUD', label: 'Improve ATB bar spacing',
+      desc: 'Extra ATB segments are as wide as the normal ones.' },
+    { grp: 'Battle', key: 'iconrows', title: 'Battle HUD', sub: true, label: 'Improve buff/debuff icon layout',
+      desc: 'Every buff, debuff and status icon at once, 7 to a row, up to 3 rows.' },
+    { grp: 'Battle', key: 'bufftimers', title: 'Battle HUD', sub: true, label: 'Buff/debuff countdown timers',
+      desc: 'Countdown timers on buffs, debuffs and status icons for their last 9 seconds.' },
+
+    { grp: 'Story', key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
       desc: 'Story text types three times as fast.' },
-    { key: 'storyskip', title: 'Scenes', sub: true, label: 'Auto-skip story scenes', def: false,
+    { grp: 'Story', key: 'storyskip', title: 'Scenes', sub: true, label: 'Auto-skip story scenes', def: false,
       desc: 'Story scenes and battle dialogue skip on their own where the game offers SKIP.' },
-    { key: 'storychoice', title: 'Scenes', sub: true, label: 'Random story choices', def: false,
+    { grp: 'Story', key: 'storychoice', title: 'Scenes', sub: true, label: 'Random story choices', def: false,
       desc: 'A story choice window gets one of its choices picked at random.' },
-    { key: 'storyretry', kind: 'pips', st: RETRY, title: 'Story Battles', label: 'When you lose a story battle',
+    { grp: 'Story', key: 'storyretry', kind: 'pips', st: RETRY, title: 'Story Battles', label: 'When you lose a story battle',
       desc: 'Takes effect right away.' },
-    { key: 'dungeonspeed', title: 'Story Battles', sub: true, label: 'Dungeon speed in story dungeons', def: false,
-      desc: "The game's Dungeon Movement Speed setting works in story dungeons too, while you have the controls." },
-    { key: 'chapternames', title: 'Story Screen', label: 'Show chapter names', def: false,
+    { grp: 'Story', key: 'dungeonspeed', title: 'Story Battles', sub: true, label: 'Dungeon Speed in story dungeons', def: false,
+      desc: "The game's Dungeon Movement Speed setting works in story dungeons too." },
+    { grp: 'Story', key: 'chapternames', title: 'Story Screen', label: 'Show chapter names', def: false,
       desc: 'Chapter names in the Story chapter list.' },
-    { key: 'storyheading', title: 'Story Screen', sub: true, label: 'Title name as the Story heading', def: false,
-      desc: "The Story screen's heading shows the title's name (from the next time the screen opens)." }
+    { grp: 'Story', key: 'storyheading', title: 'Story Screen', sub: true, label: 'Title name as the Story heading', def: false,
+      desc: "The Story screen's heading shows the title's name." },
+
+    { grp: 'Draws', key: 'introautotap', title: 'Draws', def: false, label: 'Auto-tap at standoff',
+      desc: "The draw intro's standoff goes on by itself." },
+    { grp: 'Draws', key: 'drawautotap', title: 'Draws', sub: true, def: false, label: 'Auto-tap the orbs and weapons',
+      desc: 'Skips what you can, taps the rest.' },
+    { grp: 'Draws', key: 'drawskipall', title: 'Draws', sub: true, def: false, label: 'Skip button skips new weapons too',
+      desc: "One press of the draw's skip button skips every card, new weapons included." },
+    { grp: 'Draws', key: 'drawmovieskip', title: 'Draws', sub: true, def: false, label: 'Skip button on weapon/outfit movies',
+      desc: 'New weapon and outfit movies get a skip button.' },
+    { grp: 'Draws', key: 'drawoutfitsel', kind: 'pips', st: OUTFIT, title: 'Draw Intro Outfit', label: 'Outfit + Sword',
+      desc: 'Outfit and sword combo' },
+    { grp: 'Draws', key: 'drawch_cloud', title: 'Draw Intro Swordsman', label: 'Cloud',
+      desc: 'Include Cloud. All off: the normal intro; only one on: just that character.' },
+    { grp: 'Draws', key: 'drawch_zack', title: 'Draw Intro Swordsman', sub: true, label: 'Zack', def: false, desc: 'Include Zack.' },
+    { grp: 'Draws', key: 'drawch_ysephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Young Sephiroth', def: false, desc: 'Include Young Sephiroth.' },
+    { grp: 'Draws', key: 'drawch_sephiroth', title: 'Draw Intro Swordsman', sub: true, label: 'Sephiroth', def: false, desc: 'Include Sephiroth.' },
+    { grp: 'Draws', key: 'drawch_angeal', title: 'Draw Intro Swordsman', sub: true, label: 'Angeal', def: false, desc: 'Include Angeal.' },
+    { grp: 'Draws', key: 'drawch_glenn', title: 'Draw Intro Swordsman', sub: true, label: 'Glenn', def: false, desc: 'Include Glenn.' },
+    { grp: 'Draws', key: 'drawch_matt', title: 'Draw Intro Swordsman', sub: true, label: 'Matt', def: false, desc: 'Include Matt.' },
+    { grp: 'Draws', key: 'stampskip', title: 'Stamp Sheet', def: false, label: 'Skip the chocobo stamp movie',
+      desc: "The stamp sheet movie's skip button skips all of it." },
+    { grp: 'Draws', key: 'stampsheetskip', title: 'Stamp Sheet', sub: true, label: 'Skip to the final stamp',
+      desc: 'The stamp sheet animation after a draw races to the last stamp when tapped.' },
+    { grp: 'Draws', key: 'stampautotap', title: 'Stamp Sheet', sub: true, def: false, label: 'Auto-tap the stamp sheet',
+      desc: 'The stamp sheet after a draw closes by itself.' },
+
+    { grp: 'Menus', key: 'unlockskip', title: 'Skips', def: false, label: 'Skip button on new limit break movies',
+      desc: 'The movie for a newly unlocked limit break gets a skip button.' },
+    { grp: 'Menus', key: 'tutorialskip', title: 'Skips', sub: true, def: false, label: 'Close tutorial pop-ups',
+      desc: 'Tutorial pop-ups close by themselves.' },
+    { grp: 'Menus', key: 'eventseen', title: 'Skips', sub: true, def: false, label: 'Skip Reunion card intros',
+      desc: 'Event cards open instantly, no first-time intro movie and Event info sheet.' },
+    { grp: 'Menus', key: 'menuspeed', title: 'Menu Behaviour', def: false, label: 'Faster menu animations',
+      desc: 'Menu pop-ups and panel slides play twice as fast.' },
+    { grp: 'Menus', key: 'exchangemax', title: 'Menu Behaviour', sub: true, label: 'Exchange picker goes up to 9,999',
+      desc: 'The exchange quantity picker goes up to 9,999 instead of 999.' },
+    { grp: 'Menus', key: 'steadytabs', title: 'Menu Behaviour', sub: true, label: 'Stage cards stay on your tab', def: false,
+      desc: 'Stage cards stop flipping between Rewards and Battle Effects.' },
+    { grp: 'Menus', key: 'partyshare', title: 'Menu Behaviour', sub: true, label: 'Party Copy/Paste Team Codes',
+      desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
+    { grp: 'Menus', key: 'homemusic', title: 'Menu Behaviour', sub: true, label: 'Music Box on Home',
+      desc: 'A drop-up box in the bottom-right corner of Home: pick the song for Home and the menus that share it (or silence it).' }
   ];
+  // 11-26 (owner): fixes with no menu row, always on (a saved "off" from the old menu is put back on at load)
+  var FORCED = ['fastsave', 'guildtabs', 'homeloop', 'drawlist', 'makoheader', 'synthpages', 'exshadow', 'menuclean', 'bonustabs', 'lbkeep', 'maxdamage', 'gcskip', 'noticesnew', 'fastdl'];
   function readFeat() { try { return JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) { return {}; } }
   function writeFeat(k, v) { var j = readFeat(); if (j[k] === v) return; j[k] = v; try { var f = new File(FF, 'w'); f.write(JSON.stringify(j, null, 2)); f.close(); mlog(k + ' -> ' + v); } catch (e) { mlog('write: ' + e); }
     if (globalThis.ffecOnFlag) try { globalThis.ffecOnFlag(k, v); } catch (e) { mlog('onFlag ' + k + ': ' + e); } }
@@ -143,13 +124,14 @@
   }
   // the Menu window's "Reunion Mods" buttons (as Android 1.9); each opens Settings with only the rows whose title is listed
   var GROUPS = [
-    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle', 'Battle Speed', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
-    { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
-    { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draws', 'Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
-    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Menu Behaviour', 'Skips', 'Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
+    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip' },
+    { name: 'Story', icon: 'img_ui_common_icon_news' },
+    { name: 'Draws', icon: 'img_ui_common_icon_gift' },
+    { name: 'Menus', icon: 'img_ui_common_icon_home_bg' }
   ];
+  (function () { var j = readFeat(), on = FORCED.filter(function (k) { return j[k] === false; }); on.forEach(function (k) { writeFeat(k, true); }); if (on.length) mlog('fixes put back on: ' + on.join(', ')); })();
   var YELLOW = 'img_ui_common_btn_positive_yellow';
-  function inGroup(it, g) { return GROUPS.some(function (x) { return x.name === g && x.titles.indexOf(it.title) >= 0; }); }
+  function inGroup(it, g) { return it.grp === g; }
   // win: the group the open Settings window shows (null: the whole Mods tab); pend: a group button just tapped
   var win = null, pend = null, pendAt = 0, titled = false, titleAt = 0, keepArr = [];
 
@@ -279,19 +261,24 @@
       TITLE = 'pfb_out_game_option_parts_section_title/BackGround/TitleText';
   // a sub row: no title bar, shorter by the bar's room; text block moved to the top, switch kept beside it
   var subLogs = 0;
-  function subRow(t) {
-    var title = child(t, 'pfb_out_game_option_parts_section_title'), cont = child(t, 'pfb_out_game_option_parts_section_content'), swT = child(t, 'pfb_out_game_toggle_switch_button');
-    if (!title || !cont || !swT) { mlog('sub row: parts missing'); return; }
+  // a row under the previous one's header: its own header hidden and everything below moved up by the header's height.
+  // movers: parts placed by hand beside the content (a switch, or a stepper's widget) that move up with it.
+  function subRow(t, movers) {
+    var title = child(t, 'pfb_out_game_option_parts_section_title'), cont = child(t, 'pfb_out_game_option_parts_section_content');
+    movers = (movers || [child(t, 'pfb_out_game_toggle_switch_button')]).filter(function (m) { return m; });
+    if (!title || !cont || !movers.length) { mlog('sub row: parts missing'); return; }
     var cut = -F.getAP(cont, NULL)[1];
-    var swOff = F.getLP(swT, NULL)[1] - F.getLP(cont, NULL)[1];
+    var y0 = F.getLP(cont, NULL)[1];
     var h0 = rectH(t), h1 = h0 - cut;
     setH(comp(t, 'LayoutElement'), h1);
     var sd = F.getSD(t, NULL); F.setSD(t, [sd[0], sd[1] - cut], NULL);
     F.active(goOf(title), 0, NULL);
     var ap = F.getAP(cont, NULL); F.setAP(cont, [ap[0], ap[1] + cut], NULL);
-    var lp = F.getLP(swT, NULL); F.setLP(swT, [lp[0], F.getLP(cont, NULL)[1] + swOff, lp[2]], NULL);
-    if (subLogs++ < 2) mlog('sub row: h ' + Math.round(h0) + ' -> ' + Math.round(rectH(t)) + ' (cut ' + cut + ')');
+    var dy = F.getLP(cont, NULL)[1] - y0;
+    movers.forEach(function (m) { var lp = F.getLP(m, NULL); F.setLP(m, [lp[0], lp[1] + dy, lp[2]], NULL); });
+    if (subLogs++ < 3) mlog('sub row: h ' + Math.round(h0) + ' -> ' + Math.round(rectH(t)) + ' (cut ' + cut + ', ' + movers.length + ' moved)');
   }
+
   // spacing: the game's own description-to-next gap (Game page: weapon section's description to the next bar)
   var refGap = null, gapLogs = 0;
   function wTop(t) { var p = F.pos(t, NULL), pv = F.pivot(t, NULL), sy = F.lossy(t, NULL)[1]; return p[1] + (1 - pv[1]) * rectH(t) * sy; }
@@ -311,6 +298,26 @@
     refGap = g >= 10 && g <= 80 ? g : 33;
     mlog('gaps: game gap ' + Math.round(g) + (refGap !== g ? ' (not laid out, 33 used)' : ''));
   }
+  // 11-26 (owner): a sub row's switch sat ~15 px higher than a header row's (moved up by the header's height, which
+  // overshot). Every switch is put at the first header row's offset from its own label's underline, as the game's rows.
+  var LABB = 'pfb_out_game_option_parts_section_content/Content/pfb_out_game_title_label_b', swLogs = 0;
+  function swParts(x) {
+    var lab = child(x.t, LABB), sw = child(x.t, 'pfb_out_game_toggle_switch_button'); if (!x.sw || !lab || !sw) return null;
+    var under = wTop(lab) - rectH(lab) * F.lossy(lab, NULL)[1], mid = wTop(sw) - rectH(sw) * F.lossy(sw, NULL)[1] / 2;
+    return { sw: sw, under: under, mid: mid };
+  }
+  function alignSwitches(o) {
+    var ref = null, out = [];
+    o.list.forEach(function (x) { if (ref === null && !x.it.sub) { var q = swParts(x); if (q) ref = q.mid - q.under; } });
+    if (ref === null) { if (swLogs++ < 3) mlog('switch align: no header row with a switch here'); return; }
+    o.list.forEach(function (x) {
+      if (!x.it.sub) return; var q = swParts(x); if (!q) return;
+      var dy = (q.under + ref) - q.mid; if (Math.abs(dy) < 0.01) return;
+      var sy = F.lossy(x.t, NULL)[1], lp = F.getLP(q.sw, NULL); F.setLP(q.sw, [lp[0], lp[1] + dy / sy, lp[2]], NULL);
+      out.push(x.it.key + ' ' + (dy / sy).toFixed(1));
+    });
+    if (swLogs++ < 6) mlog('switch align: ref ' + (ref / F.lossy(o.list[0].t, NULL)[1]).toFixed(1) + 'cu; moved ' + out.join(', '));
+  }
   function evenGaps(o) {
     if (refGap === null || o.gapsDone) return;
     o.gapsDone = true;
@@ -329,6 +336,7 @@
     var moved = false;
     o.list.forEach(function (x) { if (x.bottom && !x.placed) { x.placed = true; moved = true; try { placePips(x); } catch (e) { mlog('pips place: ' + e); } } });
     if (moved) ch = gaps();
+    try { alignSwitches(o); } catch (e) { mlog('switch align: ' + e); }
     ch.forEach(function (x) { setSecH(x.t, x.h); });
     if (gapLogs++ < 2) mlog('gaps: ' + ch.map(function (x) { return x.k + ' ' + Math.round(x.gap) + '->' + Math.round(refGap); }).join(', '));
   }
@@ -344,7 +352,7 @@
         return;
       }
       if (it.kind === 'stepper') {
-        try { var ms = makeStepper(pg, it); if (ms) { setText(child(ms.t, TITLE), it.title); setText(child(ms.t, NAME), it.label); setText(child(ms.t, DESC), it.desc); list.push({ t: ms.t, go: goOf(ms.t), sw: null, it: it, al: ms.al }); } }
+        try { var ms = makeStepper(pg, it); if (ms) { setText(child(ms.t, TITLE), it.title); if (it.sub) try { subRow(ms.t, [child(ms.t, 'pfb_out_game_parts_numeric_stepper'), ms.al.mute]); } catch (e) { mlog('sub stepper ' + it.key + ': ' + e); } setText(child(ms.t, NAME), it.label); setText(child(ms.t, DESC), it.desc); list.push({ t: ms.t, go: goOf(ms.t), sw: null, it: it, al: ms.al }); } }
         catch (e) { mlog('stepper ' + it.key + ': ' + (e.stack || e)); }
         return;
       }
@@ -518,7 +526,7 @@
     onEnter: function (a) { this.it = (!syncing && modsOn) ? pipGroups[a[0].toString()] : null; this.g = a[0]; },
     onLeave: function () {
       if (!this.it) return;
-      try { var S = this.it.st, v = S.save(S.min + TG.cur(this.g, NULL)); if (readFeat()[this.it.key] !== v) writeFeat(this.it.key, v); } catch (e) { mlog('pips save: ' + e); }
+      try { var S = this.it.st, c = S.min + TG.cur(this.g, NULL); if (S.apply) { S.apply(c); mlog('pips: ' + this.it.key + ' -> ' + S.fmt(c)); return; } var v = S.save(c); if (readFeat()[this.it.key] !== v) writeFeat(this.it.key, v); } catch (e) { mlog('pips save: ' + e); }
     }
   });
 
@@ -655,7 +663,7 @@
   }
 
   var CONTENT = 'pfb_out_game_design_modal/pfb_out_game_layout_base_modal/Layout/ContentArea/pfb_out_game_parts_scroll_view/ScrollView/Viewport/Content';
-  var menuV = null, menuGroup = null, menuBtns = {}, menuTap = null, menuTapAt = 0, menuTry = 0, menuLogs = 0, yellow = null;
+  var menuV = null, menuGroup = null, menuBtns = {}, menuTap = null, menuTapAt = 0, menuTry = 0, menuLogs = 0, yLogs = 0, yellow = null;
   function menuOk(gt) {
     try {
       var h = inKids(F.child(gt, 0, NULL), TMPT); if (!h.length || tmText(h[0]) !== 'Reunion Mods') return false;
@@ -694,10 +702,12 @@
       inKids(content, 'UnityEngine.UI.Image, UnityEngine.UI').forEach(function (im) {
         var sp = F.getSprite(im, NULL); if (!ok(sp)) return; var n = nm(sp); if (n.indexOf('img_ui_common_icon_') === 0) icons[n] = sp;
       });
-      if (!alive(yellow)) {
+      // looked up fresh every time (~3 ms): a sprite kept from an earlier Menu can be freed by a scene change (after a
+      // draw) without our pointer knowing - 11-26 the buttons came back blue with an access violation in setSprite
+      {
         yellow = null; var t0 = Date.now(), all = arrList(F.findAll(ty('UnityEngine.Sprite, UnityEngine.CoreModule'), NULL));
         for (var q = 0; q < all.length && !yellow; q++) if (nm(all[q]) === YELLOW) yellow = all[q];
-        mlog('menu: yellow button ' + (yellow ? 'found' : 'NOT loaded') + ' in ' + (Date.now() - t0) + ' ms (' + all.length + ' sprites); icons ' + Object.keys(icons).join(', '));
+        if (!yellow || yLogs++ < 2) mlog('menu: yellow button ' + (yellow ? 'found' : 'NOT loaded') + ' in ' + (Date.now() - t0) + ' ms (' + all.length + ' sprites); icons ' + Object.keys(icons).join(', '));
       }
     } catch (e) { mlog('menu: icons: ' + (e.stack || e)); }
     GROUPS.forEach(function (gr, i) {

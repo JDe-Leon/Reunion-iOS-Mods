@@ -24,7 +24,11 @@
   function conf() {
     var j = {}; try { j = JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) {}
     var who = WHO.filter(function (w) { return w[3] ? j[w[0]] !== false : j[w[0]] === true; }).map(function (w) { return w[1]; });
-    return { mode: j.drawoutfitmix === true ? 'mix' : j.drawoutfit !== false ? 'pair' : null, who: who.length ? who : [1] };
+    // 11-26 (owner): "Default" (both off) still swaps in the picked swordsmen, each in their own default outfit + sword;
+    // with only Cloud picked that is the game's own intro, left alone
+    if (!who.length) who = [1];
+    var md = j.drawoutfitmix === true ? 'mix' : j.drawoutfit !== false ? 'pair' : 'base';
+    return { mode: md === 'base' && who.length === 1 && who[0] === 1 ? null : md, who: who };
   }
   function nameOfChar(id) { var w = WHO.filter(function (x) { return x[1] === id; })[0]; return w ? w[2] : 'ch' + id; }
   function p3(n) { return ('00' + n).slice(-3); }
@@ -245,7 +249,8 @@
     if (!mode) return;
     if (!haveMI()) { wlog('plan (' + why + '): loader not known yet (characters ' + !!MI.character + ', weapons ' + !!MI.weapon + ') - this intro left as is'); return; }
     who = c.who[Math.floor(Math.random() * c.who.length)];
-    var d = DATA[who], pr = d.pairs[Math.floor(Math.random() * d.pairs.length)];
+    var d = DATA[who], pr = mode === 'base' ? d.pairs[0] : d.pairs[Math.floor(Math.random() * d.pairs.length)];
+    if (mode === 'base' && who === 1) { wlog('next intro (' + why + '): Cloud in his default outfit - the game\'s own'); mode = null; return; }
     outfit = pr[0]; weapon = mode === 'mix' ? d.swords[Math.floor(Math.random() * d.swords.length)] : pr[1];
     // test builds only: globalThis.FFEC_DRAW_FORCE = { who, outfit, weapon } pins one outfit + sword (set by a test drop)
     var fo = globalThis.FFEC_DRAW_FORCE; if (fo && DATA[fo.who]) { who = fo.who; outfit = fo.outfit; weapon = fo.weapon; }
@@ -279,6 +284,7 @@
   var pend = null;
   HOOK.attach(chk, function () {
     var p = pend; pend = null; if (!p) return;
+    if (mode === 'base' && who === 1) return;                                                      // Default + Cloud picked: the game's own
     var murasame = (this.context.x0.toInt32() & 0xff) === 1;
     if (murasame && who === 1) { wlog('Murasame draw - Cloud picked, left alone'); return; }
     if (murasame) wlog('Murasame draw - ' + nameOfChar(who) + ' in place of it');
@@ -456,7 +462,7 @@
           var nt = F.goTr(F.inst3(wprefab, bone, 0, NULL), NULL);
           F.setLP(nt, F.getLP(sword, NULL), NULL); F.setLR(nt, F.getLR(sword, NULL), NULL); F.setLS(nt, F.getLS(sword, NULL), NULL);
           F.active(F.go(sword, NULL), 0, NULL);
-          wlog(nameOfChar(who) + ' in outfit ' + outfit + ' with sword ' + weapon + (mode === 'mix' ? ' (mixed)' : ' (its own)'));
+          wlog(nameOfChar(who) + ' in outfit ' + outfit + ' with sword ' + weapon + (mode === 'mix' ? ' (mixed)' : mode === 'base' ? ' (default)' : ' (its own)'));
         } catch (e) { wlog('! ' + (e.stack || e)); }
       }
       doSwap();   // (no pre-load here: loader calls during scene teardown interfered with the next scene; load at draw start instead)
