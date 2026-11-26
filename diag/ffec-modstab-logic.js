@@ -24,6 +24,9 @@
   var RETRY_V = ['ask', 'retry', 'quit'], RETRY_T = ['Ask', 'Retry', 'Quit'];
   var RETRY = { min: 0, max: 2, step: 1, fmt: function (c) { return RETRY_T[c] || 'Ask'; }, save: function (c) { return RETRY_V[c] || 'ask'; },
                 load: function (j) { var i = RETRY_V.indexOf(j.storyretry); return i < 0 ? 0 : i; } };
+  var FPS_V = [30, 60, 120];
+  var FPS = { min: 0, max: 2, step: 1, fmt: function (c) { return String(FPS_V[c] || 30); }, save: function (c) { return FPS_V[c] || 30; },
+              load: function (j) { var i = FPS_V.indexOf(Number(j.fps)); return i < 0 ? 0 : i; } };
   var OUT_V = ['pair', 'mix', 'off'], OUT_T = ['Matched', 'Random', 'Default'];
   // one pips row for the two drawoutfit flags (the drawoutfit mod reads drawoutfit / drawoutfitmix)
   var OUTFIT = { min: 0, max: 2, step: 1, fmt: function (c) { return OUT_T[c] || 'Matched'; }, save: function (c) { return OUT_V[c] || 'pair'; },
@@ -107,7 +110,9 @@
     { grp: 'Menus', key: 'partyshare', title: 'Menu Behaviour', sub: true, label: 'Party Copy/Paste Team Codes',
       desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
     { grp: 'Menus', key: 'homemusic', title: 'Menu Behaviour', sub: true, label: 'Music Box on Home',
-      desc: 'A drop-up box in the bottom-right corner of Home: pick the song for Home and the menus that share it (or silence it).' }
+      desc: 'A drop-up box in the bottom-right corner of Home: pick the song for Home and the menus that share it (or silence it).' },
+    { grp: 'Menus', key: 'fps', kind: 'pips', st: FPS, title: 'Display', label: 'Frame Rate',
+      desc: 'Frames per second' }
   ];
   // 11-26 (owner): fixes with no menu row, always on (a saved "off" from the old menu is put back on at load)
   var FORCED = ['fastsave', 'guildtabs', 'homeloop', 'drawlist', 'makoheader', 'synthpages', 'exshadow', 'menuclean', 'bonustabs', 'lbkeep', 'maxdamage', 'gcskip', 'noticesnew', 'fastdl'];
@@ -337,6 +342,20 @@
     o.list.forEach(function (x) { if (x.bottom && !x.placed) { x.placed = true; moved = true; try { placePips(x); } catch (e) { mlog('pips place: ' + e); } } });
     if (moved) ch = gaps();
     try { alignSwitches(o); } catch (e) { mlog('switch align: ' + e); }
+    // 11-26 (owner: a big empty space under Frame Rate): the LAST row has no next row to even against - a pips row (the
+    // tall quality section, its toggles moved up beside the description) keeps its full height. It gets the bottom
+    // margin an ordinary row has under its description.
+    try {
+      var lastX = o.list[o.list.length - 1];
+      if (lastX && lastX.bottom) {
+        var plain = null; o.list.forEach(function (x) { if (!plain && !x.bottom && x.it.kind !== 'stepper' && child(x.t, DESC)) plain = x; });
+        var rowBot = function (t) { return wTop(t) - rectH(t) * F.lossy(t, NULL)[1]; };
+        var sy0 = F.lossy(lastX.t, NULL)[1];
+        var margin = plain ? (descBottom(child(plain.t, DESC)) - rowBot(plain.t)) / F.lossy(plain.t, NULL)[1] : refGap;
+        var extra = (descBottom(lastX.bottom) - rowBot(lastX.t)) / sy0 - margin;
+        if (extra > 1) { ch.push({ t: lastX.t, h: rectH(lastX.t) - extra, gap: extra, k: lastX.it.key + ' (last, bottom)' }); }
+      }
+    } catch (e) { mlog('last row: ' + e); }
     ch.forEach(function (x) { setSecH(x.t, x.h); });
     if (gapLogs++ < 2) mlog('gaps: ' + ch.map(function (x) { return x.k + ' ' + Math.round(x.gap) + '->' + Math.round(refGap); }).join(', '));
   }

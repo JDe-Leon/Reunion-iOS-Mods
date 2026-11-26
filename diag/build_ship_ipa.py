@@ -64,6 +64,7 @@ try:
     info = os.path.join(app, "Info.plist")
     with open(info, "rb") as f: pl = plistlib.load(f)
     for k in ("UIFileSharingEnabled", "LSSupportsOpeningDocumentsInPlace"): pl[k] = True   # lets users drop an override / export logs
+    pl["CADisableMinimumFrameDurationOnPhone"] = True   # 11-26: lets the Frame Rate mod's 120 run on ProMotion iPhones (iPads need nothing)
     with open(info, "wb") as f: plistlib.dump(pl, f, fmt=plistlib.FMT_BINARY)
     print("[*] file-sharing flags set")
 
