@@ -141,18 +141,7 @@
     wlog('notices', 'ready (on=' + ON.noticesnew + ')');
   })();
 
-  // ================= fast downloads: the downloader built with 32 parallel downloads instead of 8 =================
-  // AssetManager+AssetBundleAssetProvider(version, maxDownloadThread, maxLoadThread, enableAssetDatabase): built during
-  // start-up, so this only takes effect when the mods load with the game (not when attached later from the PC).
-  (function () {
-    var WANT = 32, T0 = Date.now(), WINDOW = 90000;
-    HOOK.attach(base.add(0x11048c8), { onEnter: function (a) {
-      var dl = a[2].toInt32();
-      if (dl < WANT && ON.fastdl && Date.now() - T0 < WINDOW) { a[2] = ptr(WANT); wlog('fastdl', 'downloader built: max downloads ' + dl + ' -> ' + WANT + ' (max loads ' + a[3].toInt32() + ')'); }
-      else wlog('fastdl', 'downloader built: max downloads ' + dl + ' (left as is)');
-    } });
-    wlog('fastdl', 'ready (on=' + ON.fastdl + '; takes effect only when loaded at game start)');
-  })();
+  // fast downloads moved to ffec-early-logic.js (11-26): it must hook at the load, the rest of the bundle starts later
 
   function sstr(j) {
     if (!F.toStr) { var il2 = makeIl2(base, __MAP); F.toStr = il2.cls('System.Char').method('ToString', 0).fn(); F.concat = new NativeFunction(il2.cls('System.String').method('Concat', 2).addr, P, [P, P, P]); }

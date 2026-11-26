@@ -31,7 +31,7 @@
   function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
   var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true, enemy: true, unlockskip: false, drawmovieskip: false, battleautoskip: false, intro: false, stampskip: false, introautotap: false, menuspeed: false };
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true, enemy: true, unlockskip: false, drawmovieskip: false, battleautoskip: false, intro: false, stampskip: false, introautotap: false, menuspeed: false, drawskipall: false, drawautotap: false, stampautotap: false };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -908,6 +908,94 @@
           HOOK.attach(m.virtualAddress, { onEnter: function (a) { onPlay(a[0], li > 0 ? a[li] : null); } });
         });
         log('ready (battleautoskip ' + on('battleautoskip') + ', intro ' + on('intro') + ', stampskip ' + on('stampskip') + ', introautotap ' + on('introautotap') + ', menuspeed ' + on('menuspeed') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ draw options (ffec-core.js "drawskipall" / "drawautotap" / "stampautotap", all off by default as on PC)
+    //  - drawskipall: GachaSceneBehaviour.<PlaySequenceAsync>d__21.MoveNext clears _skipFlag (+0x70) at a new weapon and
+    //    jumps past its "skip?" test (iOS 0x2db464 strb wzr,[x20,#0x70]; 0x2db468 b 0x2db474). PC NOPs the clear; on ARM
+    //    0x2db464 becomes "b 0x2db46c" (the test) - one instruction, put back when the switch is off.
+    //  - drawautotap: a draw's "Tap" (PlayableWaitForTapBehaviour) is pressed 350 ms after it waits (and again 1.5 s later):
+    //    its handler closure <>c__DisplayClass4_0 is caught where ProcessFrame allocates it (0x71ea40, x0; <>4__this
+    //    +0x18) and <ProcessFrame>b__0(Unit) (0x71ed74) is called with it. "Tap to skip" (PlayableTapToSkipBehaviour,
+    //    closure <>c__DisplayClass6_0 caught at 0x71e15c, <>4__this +0x10) is pressed through <SetEvent>b__0 (0x71e29c),
+    //    except in the draw intro's own director (GachaCutsceneMainBase._playableDirector).
+    //  - stampautotap: 350 ms after the stamp sheet enables its tap area (SetTapDead(false)) the sheet is closed with
+    //    ModalBase<Unit>.Cancel - its result is Unit either way, as a tap gives.
+    (function () {
+      var log = logger('draws');
+      try {
+        var B = Process.getModuleByName('UnityFramework').base, n = 0;
+        // skip-all
+        var SITE = B.add(0x2db464), ORIG = 0x3901C29F, JUMP = 0x14000002, patched = null;
+        var now0 = SITE.readU32();
+        if (now0 !== ORIG && now0 !== JUMP) throw new Error('unexpected instruction 0x' + now0.toString(16) + ' at the skip flag clear');
+        patched = now0 === JUMP;
+        function applySkipAll() {
+          var want = !!on('drawskipall'); if (want === patched) return;
+          Memory.patchCode(SITE, 4, function (c) { c.writeU32(want ? JUMP : ORIG); });
+          patched = want; log('drawskipall: ' + (want ? "on - the draw's skip button skips new weapons too" : 'off - new weapons play again'));
+        }
+        applySkipAll(); setInterval(applySkipAll, 1000);
+        // draw scene + intro director
+        var drawScene = false, introDir = '', gsb = ACS.class('Command.OutGame.Gacha.GachaSceneBehaviour'), scene = null;
+        HOOK.attach(gsb.method('OnBeginExecute', 1).virtualAddress, { onEnter: function (a) { drawScene = true; scene = a[0]; } });
+        // 11-26 (owner): auto-tap presses the draw's own skip first - its button only sets _skipFlag (+0x70, <SetSkipButtonAction>
+        // b__25_0) - so only what the game won't skip (a new weapon clears the flag) is tapped through; set again at every tap
+        function gameSkip() { try { if (scene && !scene.isNull() && !scene.add(0x70).readU8()) { scene.add(0x70).writeU8(1); return true; } } catch (e) {} return false; }
+        HOOK.attach(gsb.method('OnBeginCleanup', 1).virtualAddress, { onEnter: function () { drawScene = false; } });
+        HOOK.attach(ACS.class('Command.OutGame.Gacha.GachaCutsceneMainBase').method('Setup', 1).virtualAddress, { onEnter: function (a) {
+          try { introDir = new I.Object(a[0]).field('_playableDirector').value.handle.toString(); } catch (e) { introDir = ''; }
+        } });
+        function clsName(o) { try { return o.readPointer().add(0x10).readPointer().readUtf8String(); } catch (e) { return ''; } }
+        // "Tap"
+        var tapFn = new NativeFunction(B.add(0x71ed74), 'void', ['pointer', 'uint8', 'pointer']);
+        var tapClos = [], waits = {};
+        HOOK.attach(B.add(0x71ea40), function () { var c = this.context.x0; if (!c.isNull() && clsName(c).indexOf('DisplayClass4_0') >= 0) { tapClos.push(c); if (tapClos.length > 32) tapClos.shift(); } });
+        function closureFor(beh, list, off) { for (var i = list.length - 1; i >= 0; i--) try { if (list[i].add(off).readPointer().equals(beh)) return list[i]; } catch (e) {} return null; }
+        function tapLater(k, i) {
+          setTimeout(function () { I.perform(function () {
+            if (!waits[k] || !on('drawautotap') || !drawScene) return;
+            try { var sk = gameSkip(), c = closureFor(ptr(k), tapClos, 0x18); if (c) tapFn(c, 0, NULL); if (n++ < 40) log('drawautotap: ' + (sk ? "game's skip pressed, " : '') + '"Tap" ' + (c ? 'pressed' : 'handler not caught') + ' (' + i + ')'); }
+            catch (e) { log('! drawautotap: ' + e); }
+            if (i < 2) tapLater(k, i + 1);
+          }); }, i === 1 ? 350 : 1500);
+        }
+        var wft = I.domain.assembly('Assembly-CSharp').image.class('Command.PlayableWaitForTapBehaviour');
+        HOOK.attach(wft.method('ProcessFrame', 3).virtualAddress, { onEnter: function (a) {
+          if (!on('drawautotap') || !drawScene) return;
+          var k = a[0].toString(); if (waits[k]) return; waits[k] = Date.now(); tapLater(k, 1);
+        } });
+        HOOK.attach(wft.method('OnPlayableDestroy', 1).virtualAddress, { onEnter: function (a) { delete waits[a[0].toString()]; } });
+        // "Tap to skip"
+        var skipFn = new NativeFunction(B.add(0x71e29c), 'void', ['pointer', 'uint8', 'pointer']);
+        HOOK.attach(B.add(0x71e15c), function () {
+          var c = this.context.x0; if (c.isNull() || !on('drawautotap') || !drawScene || clsName(c).indexOf('DisplayClass6_0') < 0) return;
+          setTimeout(function () { I.perform(function () {
+            if (!on('drawautotap') || !drawScene) return;
+            try {
+              var beh = c.add(0x10).readPointer(); if (beh.isNull()) return;
+              gameSkip();
+              var dir = new I.Object(beh).field('_director').value;
+              if (dir && dir.handle.toString() === introDir) return;
+              var dn = ''; try { dn = String(dir.method('get_gameObject', 0).invoke().method('get_name', 0).invoke().content); } catch (e) {}
+              skipFn(c, 0, NULL);
+              if (n++ < 40) log('drawautotap: "tap to skip" pressed in ' + dn);
+            } catch (e) { log('! drawautotap skip: ' + e); }
+          }); }, 350);
+        });
+        // stamp sheet
+        var ssm = ACS.class('Command.OutGame.Gacha.GachaStampSheetModalPresenter'), sheets = {};
+        HOOK.attach(ssm.method('OnDestroy', 0).virtualAddress, { onEnter: function (a) { delete sheets[a[0].toString()]; } });
+        HOOK.attach(ssm.method('SetTapDead', 1).virtualAddress, { onEnter: function (a) {
+          if ((a[1].toUInt32() & 255) !== 0 || !on('stampautotap')) return;
+          var me = a[0]; sheets[me.toString()] = 1;
+          setTimeout(function () { I.perform(function () {
+            if (!sheets[me.toString()] || !on('stampautotap')) return;
+            try { var o = new I.Object(me); if (o.method('get_IsClosed', 0).invoke()) return; o.method('Cancel', 0).invoke(); log('stampautotap: stamp sheet closed (as a tap)'); }
+            catch (e) { log('! stampautotap: ' + e); }
+          }); }, 350);
+        } });
+        log('ready (drawskipall ' + on('drawskipall') + ', drawautotap ' + on('drawautotap') + ', stampautotap ' + on('stampautotap') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });
