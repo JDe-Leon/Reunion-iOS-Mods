@@ -37,12 +37,18 @@
       desc: 'Solo fights: a skip button on boss skills. Races to the last hit, shows it and its damage, then ends.' },
     { key: 'enemy', title: 'Animation Skips', sub: true, label: 'Boss movie skip button',
       desc: 'A skip button on boss skill movies in battle. Solo fights.' },
+    { key: 'battleautoskip', title: 'Animation Skips', sub: true, def: false, label: 'Press skip by itself',
+      desc: 'Limit breaks, enemy skills and battle movies skip on their own. Solo fights.' },
+    { key: 'intro', title: 'Battle', def: false, label: 'Auto-skip battle intros',
+      desc: 'Solo fights: the boss entrance plays briefly, then skips.' },
     { key: 'speed', kind: 'stepper', st: LBSPEED, title: 'Battle Speed', label: 'Limit break speed',
       desc: 'How fast a skipped limit break or enemy skill races to its end, from x1.5 to x6.0 (x6.0 = as before).' },
     { key: 'turbo', kind: 'stepper', st: TURBO, title: 'Battle Speed', sub: true, label: 'Battle speed',
       desc: 'Solo fights run faster on top of the game\'s own speed button, from x1 (normal speed) to x3. From the next fight.' },
     { key: 'drawmovieskip', title: 'Draws', def: false, label: 'Skip button on weapon/outfit movies',
       desc: 'New weapon and outfit movies get a skip button.' },
+    { key: 'introautotap', title: 'Draws', sub: true, def: false, label: 'Auto-tap when Cloud faces the enemy',
+      desc: "The draw intro's standoff goes on by itself." },
     { key: 'drawoutfit', title: 'Draw Intro Outfit', label: 'Matching outfit + sword', excl: 'drawoutfitmix',
       desc: 'Draw intros show the swordsman in a random outfit holding that outfit\'s own sword.' },
     { key: 'drawoutfitmix', title: 'Draw Intro Outfit', sub: true, label: 'Random outfit + sword', def: false, excl: 'drawoutfit',
@@ -55,8 +61,16 @@
     { key: 'drawch_angeal', title: 'Draw Intro Swordsman', sub: true, label: 'Angeal', def: false, desc: 'Angeal in one of his outfits.' },
     { key: 'drawch_glenn', title: 'Draw Intro Swordsman', sub: true, label: 'Glenn', def: false, desc: 'Glenn in one of his outfits, with his axe.' },
     { key: 'drawch_matt', title: 'Draw Intro Swordsman', sub: true, label: 'Matt', def: false, desc: 'Matt in one of his outfits.' },
-    { key: 'stampsheetskip', title: 'Stamp Sheet', label: 'Skip to the final stamp',
+    { key: 'stampskip', title: 'Stamp Sheet', def: false, label: 'Skip the chocobo stamp movie',
+      desc: "The stamp sheet movie's skip button skips all of it." },
+    { key: 'stampsheetskip', title: 'Stamp Sheet', sub: true, label: 'Skip to the final stamp',
       desc: 'Tap the screen while the stamp sheet after a draw is stamping: it races to the last stamp.' },
+    { key: 'menuspeed', title: 'Menu Behaviour', def: false, label: 'Faster menu animations',
+      desc: 'Menu pop-ups and panel slides play twice as fast.' },
+    { key: 'unlockskip', title: 'Skips', def: false, label: 'Skip button on new limit break movies',
+      desc: 'The movie for a newly unlocked limit break gets a skip button.' },
+    { key: 'tutorialskip', title: 'Skips', sub: true, def: false, label: 'Close tutorials automatically',
+      desc: 'Picture tutorials (like "Force Gauge: Eclipse") close by themselves. Help opened with a ? button stays.' },
     { key: 'noticesnew', title: 'Notices', label: 'Open only for new notices',
       desc: 'The notices window opens by itself after login only when there\'s a notice you haven\'t read. The notices button still opens it.' },
     { key: 'fastdl', title: 'Downloads', label: 'Fast downloads',
@@ -85,10 +99,6 @@
       desc: "Mako Gem Exchange's header shows the open tab's own gems instead of every gem." },
     { key: 'synthpages', title: 'Fixes', sub: true, label: 'Synthesis card fixes',
       desc: 'Synthesis cards keep their orb animation, and page 2 no longer shows blank "--" cards after Claim All.' },
-    { key: 'unlockskip', title: 'Skips', def: false, label: 'Skip button on new limit break movies',
-      desc: 'The movie for a newly unlocked limit break gets a skip button.' },
-    { key: 'tutorialskip', title: 'Skips', sub: true, def: false, label: 'Close tutorials automatically',
-      desc: 'Picture tutorials (like "Force Gauge: Eclipse") close by themselves. Help opened with a ? button stays.' },
     { key: 'exshadow', title: 'Fixes', sub: true, label: 'Text shadows',
       desc: 'A soft shadow under text on Exchange tiles, in the shop window and in the Menu, so it reads on busy art.' },
     { key: 'menuclean', title: 'Fixes', sub: true, label: 'Hide Season Pass in the Menu',
@@ -127,10 +137,10 @@
   }
   // the Menu window's "Reunion Mods" buttons (as Android 1.9); each opens Settings with only the rows whose title is listed
   var GROUPS = [
-    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Speed', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
+    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle', 'Battle Speed', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
     { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
     { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draws', 'Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
-    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Skips', 'Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
+    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Menu Behaviour', 'Skips', 'Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
   ];
   var YELLOW = 'img_ui_common_btn_positive_yellow';
   function inGroup(it, g) { return GROUPS.some(function (x) { return x.name === g && x.titles.indexOf(it.title) >= 0; }); }
@@ -212,6 +222,16 @@
     keepArr.push(arr); if (keepArr.length > 8) keepArr.shift();
     return arr;
   }
+  function noPrivacy(h) {
+    var n = h.add(0x18).readU32(), d = h.add(0x20), v = [];
+    for (var i = 0; i < n; i++) { var x = d.add(i * 4).readS32(); if (x !== PRIVACY) v.push(x); }
+    if (v.length === n || !v.length) return null;
+    var R = globalThis.ffecR; if (!R) return null;
+    var arr = R.array(R.type('Command.OutGame.Option.OptionContentType'), v.length); if (!ok(arr)) return null;
+    v.forEach(function (x, j) { arr.add(0x20 + j * 4).writeS32(x); });
+    keepArr.push(arr); if (keepArr.length > 8) keepArr.shift();
+    return arr;
+  }
   [0x1705434, 0x170612c].forEach(function (r, i) { HOOK.attach(base.add(r), { onEnter: function (a) {
     if (i === 0) { want = false; modsOn = false; page = null; volTpl = null; }
     // a group button tapped just now: whichever of Setup / Refresh the window runs first (a window opened again
@@ -219,7 +239,9 @@
     if (pend && Date.now() - pendAt < 5000) { win = pend; pend = null; titled = false; mlog('Settings opened for group ' + win + ' (' + (i ? 'Refresh' : 'Setup') + ')'); }
     else if (i === 0) win = null;
     if (win) { try { var b = onlyMods(a[1]); if (b) { a[1] = b; if (i === 0) mlog('tabs -> [MODS] (' + win + ')'); return; } } catch (e) { mlog('group tabs: ' + (e.stack || e)); } }
-    try { rewrite(a[1]); } catch (e) { mlog('rewrite err ' + e); }
+    // 11-26 (owner): the plain Settings window has no Mods tab (the mods open from the Menu's group buttons) and no
+    // Privacy tab (it is about ads, and Reunion has none): a new tab list without Privacy
+    try { var c = noPrivacy(a[1]); if (c) { a[1] = c; if (i === 0) mlog('tabs: Privacy hidden'); } } catch (e) { mlog('privacy tab: ' + (e.stack || e)); }
   } }); });
   var stAddr = base.add(0x170140c), stOrig = new NativeFunction(stAddr, 'void', [P, 'int', P]);
   HOOK.replace(stAddr, new NativeCallback(function (self, type, mi) {

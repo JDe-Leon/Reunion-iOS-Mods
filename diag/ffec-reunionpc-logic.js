@@ -31,7 +31,7 @@
   function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
   var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true, enemy: true, unlockskip: false, drawmovieskip: false };
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true, enemy: true, unlockskip: false, drawmovieskip: false, battleautoskip: false, intro: false, stampskip: false, introautotap: false, menuspeed: false };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -760,7 +760,8 @@
             try {
               var c = this.context, sp = c.sp;
               var skip = skipAt === 'x6' ? (c.x6.toUInt32() & 255) : sp.add(skipAt).readU8();
-              if (skip) return;
+              // 11-26: a battle movie that already has the game's skip button (summons) - "Press skip by itself" presses it
+              if (skip) { if (skipper && typeof globalThis.ffecAutoMovieSkip === 'function') { if (n++ < 30) log('battle movie (' + name + ') already skippable'); globalThis.ffecAutoMovieSkip(a[0]); } return; }
               var why = null, key = null;
               if (skipper) { if (!realSolo()) return; why = 'battle movie'; key = 'enemy'; }
               else {
@@ -776,12 +777,137 @@
               try { c.s0 = 0; } catch (e) {}
               var note = skipper ? '' : ' (' + above(c, a[0], orderReg) + ')';
               if (n++ < 30) log(why + ' movie (' + name + ') - skip button added' + note);
+              if (skipper && typeof globalThis.ffecAutoMovieSkip === 'function') globalThis.ffecAutoMovieSkip(a[0]);
             } catch (e) { log('! ' + name + ': ' + e); }
           } });
         }
         flip('PlayAsync', 16, 0, 4, 'x5');
         flip('PlayPreparedMovieAsync', 13, 'x6', 0, 'x3');
         log('ready (battle movies ' + on('enemy') + ', new limit break ' + on('unlockskip') + ', weapon/outfit ' + on('drawmovieskip') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ battle auto-skips, intro skip, stamp movie skip, draw standoff auto-tap, faster menus (ffec-core.js,
+    // PC "battleautoskip" / "intro" / "stampskip" / "introautotap" / "menuspeed", all off by default as on PC).
+    //  - battleautoskip: 300 ms after a limit break (SpecialSkillCommandEntity.OnStartForLimitBreak), a boss skill
+    //    (BossSkillCommandEntity.OnStart) or the game's own cutscene skip button (CutsceneSkipperPresenter.Begin /
+    //    <Awake>b__14_0) starts, BattleSystem.SkipCutscene is called - ffec-lbskip already turns that call into its
+    //    race-to-the-end skip for limit breaks / boss skills, else it is the game's own skip. Solo fights only.
+    //  - intro: a battle cutscene whose name holds "enter" (BattleSystem.PlayCutsceneAsyncInternal, iOS x2 = name) is
+    //    skipped 500 ms after its director starts (Cutscene.OnPlayableDirectorPlayed). Solo fights only.
+    //  - stampskip: the chocobo stamp movie's skip button (GachaStampAcquisitionMovieModalPresenter.<SetEvent>b__21_0)
+    //    seeks the movie to 98.5% instead of the game's skip.
+    //  - introautotap: in a draw, the standoff's slow-motion section (PlayableSpeedBehaviour.ProcessFrame) is ended when
+    //    its curve slows (_necessarySpeedReset +0x30 = 1, as the standoff's "Tap" does).
+    //  - menuspeed: TweenAnimator.Play / Resume (not looping) run at 2x (<TimeScale>k__BackingField +0x18), not in battle.
+    (function () {
+      var log = logger('skips');
+      try {
+        function realSolo() { try { return typeof globalThis.ffecRealSolo === 'function' && globalThis.ffecRealSolo(); } catch (e) { return false; } }
+        var BS = ACS.class('Command.Battle.BattleSystem'), curBs = null, inBattle = false, n = 0;
+        HOOK.attach(BS.method('Setup').virtualAddress, { onEnter: function (a) { curBs = a[0]; } });
+        var skipCs = BS.method('SkipCutscene', 0);
+        function skipLater(why, ms) {
+          var bs = curBs;
+          setTimeout(function () { I.perform(function () {
+            try { if (!bs || bs.isNull() || !inBattle) return; skipCs.bind(new I.Object(bs)).invoke(); if (n++ < 40) log(why + ' - skip pressed'); }
+            catch (e) { log('! ' + why + ': ' + e); }
+          }); }, ms);
+        }
+        var skc = ACS.class('Command.Battle.CutsceneSkipperPresenter');
+        HOOK.attach(skc.method('Awake', 0).virtualAddress, { onEnter: function () { inBattle = true; } });
+        HOOK.attach(skc.method('OnDestroy', 0).virtualAddress, { onEnter: function () { inBattle = false; } });
+        function auto(why) { if (on('battleautoskip') && realSolo()) skipLater('battleautoskip: ' + why, 300); }
+        // 11-26: limit breaks / enemy skills go to ffec-lbskip's own skip (globalThis.ffecLbSkip): a SkipCutscene call from
+        // here runs the game's original (hooks don't fire from inside the main-thread pump), which ignores them
+        function autoLb(why) {
+          if (!on('battleautoskip') || !realSolo()) return;
+          setTimeout(function () { I.perform(function () {
+            try { var r = typeof globalThis.ffecLbSkip === 'function' ? globalThis.ffecLbSkip() : 'no ffecLbSkip'; if (n++ < 40) log('battleautoskip: ' + why + ' - ' + (r === true ? 'skip pressed (racing to the end)' : 'not skipped (' + r + ': limit break skip off or not solo)')); }
+            catch (e) { log('! battleautoskip ' + why + ': ' + e); }
+          }); }, 300);
+        }
+        HOOK.attach(ACS.class('Command.Battle.SpecialSkillCommandEntity').method('OnStartForLimitBreak', 0).virtualAddress, { onEnter: function () { autoLb('limit break'); } });
+        HOOK.attach(ACS.class('Command.Battle.BossSkillCommandEntity').method('OnStart', 0).virtualAddress, { onEnter: function () { autoLb('enemy skill'); } });
+        HOOK.attach(ACS.class('Command.Battle.SpecialSkillCommandEntity').method('OnStartForSummonSkillOrAbilityEnemy', 0).virtualAddress, { onEnter: function () { if (on('battleautoskip') && n++ < 40) log('battleautoskip: summon started (its movie is pressed when it plays)'); } });
+        // battle movies (skip button from movie-skip): MoviePlayer.ExecuteSkipAsync(token, endingDuration) 300 ms after
+        // they start - what their skip button runs. ARM: this x0, CancellationToken x1, float s0; UniTask back in x0/x1.
+        var MP = ACS.class('Command.MoviePlayer'), execSkip = new NativeFunction(MP.method('ExecuteSkipAsync', 2).virtualAddress, ['pointer', 'pointer'], ['pointer', 'pointer', 'float', 'pointer']);
+        globalThis.ffecAutoMovieSkip = function (mp) {
+          if (!on('battleautoskip') || !realSolo()) return;
+          setTimeout(function () { I.perform(function () {
+            try { execSkip(mp, NULL, 0, NULL); if (n++ < 40) log('battleautoskip: battle movie - skip pressed'); }
+            catch (e) { log('! battleautoskip movie: ' + e); }
+          }); }, 300);
+        };
+        HOOK.attach(skc.method('Begin', 0).virtualAddress, { onEnter: function () { auto('game skip button'); } });
+        HOOK.attach(skc.method('<Awake>b__14_0', 1).virtualAddress, { onEnter: function () { auto('game skip button shown'); } });
+        // intro
+        var introPending = false, csName = '';
+        HOOK.attach(BS.method('PlayCutsceneAsyncInternal', 9).virtualAddress, { onEnter: function (a) {
+          try { curBs = a[0]; csName = a[2].isNull() ? '' : String(new I.String(a[2]).content || ''); introPending = on('intro') && realSolo() && csName.indexOf('enter') >= 0; }
+          catch (e) { log('! intro name: ' + e); }
+        } });
+        var csCls = I.domain.assembly('Assembly-CSharp').image.class('Command.Cutscene.Cutscene');
+        HOOK.attach(csCls.method('OnPlayableDirectorPlayed', 1).virtualAddress, { onEnter: function (a) {
+          if (!introPending) return;
+          try { var k = new I.Object(a[0]).class; if (!k.handle.equals(csCls.handle) && !k.isSubclassOf(csCls, false)) return; } catch (e) { return; }
+          introPending = false;
+          skipLater('intro "' + csName + '"', 500);
+        } });
+        // stamp movie
+        var smp = ACS.class('Command.OutGame.Gacha.GachaStampAcquisitionMovieModalPresenter');
+        var skAt = smp.method('<SetEvent>b__21_0', 1).virtualAddress, skOrig = new NativeFunction(skAt, 'void', ['pointer', 'pointer', 'pointer']);
+        var skRepl = new NativeCallback(function (self, btn, mi) {
+          if (!on('stampskip')) { skOrig(self, btn, mi); return; }
+          try {
+            var p = new I.Object(self), ms = p.field('_movieScreen').value;
+            ms.method('SetSeekPosition', 1).overload('System.Single').bind(ms).invoke(0.985);
+            var b = p.field('_skipButton').value, sd = b.class.tryMethod('SetDead', 2);
+            if (sd) sd.bind(b).invoke(true, false); else b.method('SetDead', 1).invoke(true);
+            log('stamp sheet movie - skipped to the end');
+          } catch (e) { log('! stamp skip: ' + e + ' - game skip used'); skOrig(self, btn, mi); }
+        }, 'void', ['pointer', 'pointer', 'pointer']);
+        globalThis.__ffecStampSkipKeep = skRepl;
+        HOOK.replace(skAt, skRepl);
+        // draw standoff
+        var drawScene = false, gsb = ACS.class('Command.OutGame.Gacha.GachaSceneBehaviour');
+        HOOK.attach(gsb.method('OnBeginExecute', 1).virtualAddress, { onEnter: function () { drawScene = true; } });
+        HOOK.attach(gsb.method('OnBeginCleanup', 1).virtualAddress, { onEnter: function () { drawScene = false; } });
+        var spb = I.domain.assembly('Assembly-CSharp').image.class('Command.PlayableSpeedBehaviour'), seenSp = {};
+        HOOK.attach(spb.method('ProcessFrame', 3).virtualAddress, { onEnter: function (a) {
+          if (!drawScene || !on('introautotap')) return;
+          var k = a[0].toString(), st = seenSp[k];
+          try {
+            if (st && (st.done || st.slowAt < 0)) return;
+            var beh = new I.Object(a[0]), dir = beh.field('_director').value;
+            if (!dir || dir.isNull()) return;
+            var now = Number(dir.method('get_time', 0).invoke());
+            if (!st) {
+              var slowAt = -1, keys = beh.field('_speed').value.method('get_keys', 0).invoke();
+              for (var i = 0; i < keys.length; i++) { var kf = keys.get(i), t = Number(kf.field('m_Time').value), v = Number(kf.field('m_Value').value); if (slowAt < 0 && v < 0.5) slowAt = t; }
+              st = seenSp[k] = { start: now, slowAt: slowAt, done: false };
+              log('introautotap: slow-motion section at ' + now.toFixed(2) + ', slows at +' + slowAt.toFixed(2));
+            }
+            if (st.slowAt >= 0 && now - st.start >= st.slowAt) { a[0].add(0x30).writeU8(1); st.done = true; log('introautotap: standoff "Tap" at ' + now.toFixed(2)); }
+          } catch (e) { log('! introautotap: ' + e); seenSp[k] = { done: true }; }
+        } });
+        HOOK.attach(spb.method('OnPlayableCreate', 1).virtualAddress, { onEnter: function (a) { delete seenSp[a[0].toString()]; } });
+        // faster menus
+        var MENU_X = 2, sped = 0, menuLogs = 0;
+        function onPlay(p, loopArg) {
+          try {
+            var cur = p.add(0x18).readFloat(), loop = (loopArg !== null && (loopArg.toUInt32() & 255) !== 0) || p.add(0x4A).readU8() !== 0;
+            if (!on('menuspeed') || inBattle || loop) { if (cur === MENU_X) p.add(0x18).writeFloat(1); return; }
+            if (cur !== 1 && cur !== MENU_X) return;
+            p.add(0x18).writeFloat(MENU_X);
+            if (sped++ < 3 || (sped % 200 === 0 && menuLogs++ < 10)) log('menuspeed: ' + sped + ' menu animations at ' + MENU_X + 'x');
+          } catch (e) { log('! menuspeed: ' + e); }
+        }
+        ACS.class('Command.Tween.TweenAnimator').methods.filter(function (m) { return m.name === 'Play' || m.name === 'Resume'; }).forEach(function (m) {
+          var li = (m.name === 'Play' && m.parameterCount === 3) || (m.name === 'Resume' && m.parameterCount === 2) ? 2 : -1;
+          HOOK.attach(m.virtualAddress, { onEnter: function (a) { onPlay(a[0], li > 0 ? a[li] : null); } });
+        });
+        log('ready (battleautoskip ' + on('battleautoskip') + ', intro ' + on('intro') + ', stampskip ' + on('stampskip') + ', introautotap ' + on('introautotap') + ', menuspeed ' + on('menuspeed') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });

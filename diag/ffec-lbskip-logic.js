@@ -233,7 +233,10 @@
     apply('SKIP - racing to the end');
     return true;
   }
-  HOOK.attach(base.add(0xfbb9ec), { onEnter: function () { doSkip(); } });                          // CutsceneSkipperPresenter.<Awake>b__14_1 (button tap)
+  HOOK.attach(base.add(0xfbb9ec), { onEnter: function () { doSkip(); } });
+  // 11-26: "Press skip by itself" (ffec-reunionpc-logic skips) calls this directly - its BattleSystem.SkipCutscene call
+  // ran from the main-thread pump hook, where the SkipCutscene replacement below does not fire (the original did nothing)
+  globalThis.ffecLbSkip = function () { return activeMode() ? doSkip() : false; };                          // CutsceneSkipperPresenter.<Awake>b__14_1 (button tap)
   var scAddr = base.add(0xf137c8), scOrig = new NativeFunction(scAddr, 'void', [P, P]);                    // BattleSystem.SkipCutscene
   HOOK.replace(scAddr, new NativeCallback(function (self, mi) {
     if (activeMode()) { doSkip(); return; }
