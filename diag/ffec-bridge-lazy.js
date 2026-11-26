@@ -13,7 +13,7 @@
   var SRC = __FFEC_BRIDGE_SRC__, LAZY = __FFEC_LAZY_SRC__, real = null;
   function ensure() {
     if (real) return real;
-    new Function('send', 'console', SRC)(send, console);
+    new Function('send', 'console', 'File', SRC)(send, console, File);
     var r = globalThis.Il2Cpp;
     if (!r || r === stub || !r.domain) throw new Error('ffec-bridge did not build');
     Object.getOwnPropertyNames(r).forEach(function (k) {
@@ -21,7 +21,7 @@
       Object.defineProperty(stub, k, Object.getOwnPropertyDescriptor(r, k));
     });
     real = r;
-    if (LAZY) { var src = LAZY; LAZY = ''; try { new Function('send', 'console', src)(send, console); } catch (e) { try { send('[bridge] ! lazy mods: ' + (e.stack || e)); } catch (_) {} } }
+    if (LAZY) { var src = LAZY; LAZY = ''; try { new Function('send', 'console', 'File', src)(send, console, File); } catch (e) { try { send('[bridge] ! lazy mods: ' + (e.stack || e)); } catch (_) {} } }
     return real;
   }
   function onMainP(block) {

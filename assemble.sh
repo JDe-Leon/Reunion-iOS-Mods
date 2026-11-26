@@ -21,6 +21,8 @@ MODS=(ffec-mods-body ffec-modstab-logic ffec-bufftimers-logic ffec-atbeven-logic
 LAZY=(ffec-gcskip-logic ffec-reunionpc-logic)
 [ $BTEST = 0 ] || LAZY+=(ffec-bridge-test-logic)
 {
+  # 11-26: the one troubleshooting log (Documents/Reunion-log.txt) - first, so every later part logs into it
+  cat $D/ffec-log.js; echo
   cat $D/ffec-prelude.js; echo
   cat $D/ffec-adapter.js; echo
   printf 'var __MAP='; cat $D/ffec-namemap-mods.json; printf ';\n'
@@ -30,11 +32,12 @@ LAZY=(ffec-gcskip-logic ffec-reunionpc-logic)
   cat $D/ffec-early-logic.js; echo
   # the deferred mods run by global eval, which can't see this script's own top-level names: publish them
   printf 'globalThis.makeIl2 = makeIl2; globalThis.__MAP = __MAP; if (typeof globalThis.send !== "function") globalThis.send = send;\n'
-  # 11-26: every other mod is carried as text and run 5 s after the load (global-scope eval, one module at a time):
+  # 11-26: every other mod is carried as text and run 5 s after the load (global scope, one module at a time, given the
+  # bundle's send / console / File so their lines reach Reunion-log.txt):
   # launch deaths cluster while hooks go in during the +15 s load. Only the helpers above and fast downloads load at once.
   printf '(function () {\n  var DEFER = '
   python3 -I -c 'import json,sys; print(json.dumps([[f, open(f,encoding="utf-8").read()] for f in sys.argv[1:]]), end="")' $(for m in "${MODS[@]}"; do printf "%s " "$D/$m.js"; done)
-  printf ';\n  setTimeout(function () {\n    DEFER.forEach(function (m) { try { (0, eval)(m[1]); } catch (e) { try { send("[load] ! " + m[0] + ": " + (e.stack || e)); } catch (_) {} } });\n    DEFER = null;\n  }, 5000);\n})();\n'
+  printf ';\n  setTimeout(function () {\n    DEFER.forEach(function (m) { try { new Function("send", "console", "File", m[1])(send, console, File); } catch (e) { try { send("[load] ! " + m[0] + ": " + (e.stack || e)); } catch (_) {} } });\n    DEFER = null;\n  }, 5000);\n})();\n'
 } > "$OUT"
 if command -v node >/dev/null; then node --check "$OUT"
 elif command -v py.exe >/dev/null; then   # no node in WSL: Windows Python's esprima (11-25: a bundle that didn't parse ran no mods at all)

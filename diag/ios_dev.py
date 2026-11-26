@@ -5,9 +5,10 @@
                                              it wins over the built-in mods from the NEXT game launch
     py.exe -I diag/ios_dev.py clear          remove the testing copy: the built-in mods again from the next launch
     py.exe -I diag/ios_dev.py status         which script the next launch runs, and the log sizes
-    py.exe -I diag/ios_dev.py log [n]        the last n lines (default 80) of ffec-gadget.log (the mods' send/console)
-    py.exe -I diag/ios_dev.py follow         keep printing new ffec-gadget.log lines (Ctrl+C to stop)
-    py.exe -I diag/ios_dev.py loader [n]     the last n lines of ffec-loader.log + ffec-update.log
+    py.exe -I diag/ios_dev.py log [n]        the last n lines (default 80) of Documents/Reunion-log.txt, the ONE log
+                                             (since 11-26: loader, wrapper, settings and every mod's lines)
+    py.exe -I diag/ios_dev.py follow         keep printing new Reunion-log.txt lines (Ctrl+C to stop)
+    py.exe -I diag/ios_dev.py loader [n]     the loader / update lines of the last n log lines
     py.exe -I diag/ios_dev.py noupdate on|off   Documents/ffec/no-update: stop / allow the server-update check
 
 The loader (Frameworks/ffec-loader.js, shipped as ffec-gadget.js) picks: testing copy > server update > built-in.
@@ -41,8 +42,11 @@ def size(afc, p):
         return None
 
 
+LOG = "/Documents/Reunion-log.txt"
+
+
 def tail(afc, name, n):
-    p = D + "/" + name
+    p = name if name.startswith("/") else D + "/" + name
     if size(afc, p) is None:
         print("(no %s yet)" % name); return
     txt = afc.get_file_contents(p).decode("utf-8", "replace").splitlines()
@@ -78,21 +82,21 @@ def main():
         t = size(afc, D + "/ffec-mods.js")
         print("next launch runs: " + ("the TESTING COPY (%d KB)" % (t // 1024) if t else "the built-in mods (or a server update)"))
         print("update check: " + ("OFF (no-update)" if size(afc, D + "/no-update") is not None else "on"))
-        for f in ("ffec-gadget.log", "ffec-loader.log", "ffec-update.log"):
-            s = size(afc, D + "/" + f)
-            print("  %-16s %s" % (f, "-" if s is None else "%d KB" % (s // 1024)))
+        s = size(afc, LOG)
+        print("  Reunion-log.txt  %s" % ("-" if s is None else "%d KB" % (s // 1024)))
     elif cmd == "log":
-        tail(afc, "ffec-gadget.log", int(a[1]) if len(a) > 1 else 80)
+        tail(afc, LOG, int(a[1]) if len(a) > 1 else 80)
     elif cmd == "loader":
         n = int(a[1]) if len(a) > 1 else 30
-        tail(afc, "ffec-loader.log", n); print("----"); tail(afc, "ffec-update.log", n)
+        if size(afc, LOG) is None: print("(no Reunion-log.txt yet)")
+        else: print("\n".join(l for l in afc.get_file_contents(LOG).decode("utf-8", "replace").splitlines()[-n:] if "[loader]" in l or "[update]" in l))
     elif cmd == "follow":
-        p, seen = D + "/ffec-gadget.log", size(afc, D + "/ffec-gadget.log") or 0
-        print("(following ffec-gadget.log from %d KB; Ctrl+C to stop)" % (seen // 1024))
+        p, seen = LOG, size(afc, LOG) or 0
+        print("(following Reunion-log.txt from %d KB; Ctrl+C to stop)" % (seen // 1024))
         while True:
             s = size(afc, p) or 0
             if s < seen:
-                seen = 0   # started over (new launch past 4 MB, or cleared)
+                seen = 0   # trimmed at a launch (past 6 MB), or cleared
             if s > seen:
                 data = afc.get_file_contents(p)[seen:]
                 sys.stdout.write(data.decode("utf-8", "replace")); sys.stdout.flush(); seen = s

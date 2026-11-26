@@ -12,7 +12,10 @@
  *   - every start of an update counts; it is counted fine after 90 s. 3 starts in a row that never got there mark
  *     that hash bad (back to the bundled script) until the server names a different one
  * HTTP = NSURLSession through objc_msgSend (no ObjC bridge in the gadget), SHA-256 = CommonCrypto CC_SHA256.
- * Logs: $HOME/Documents/ffec/ffec-loader.log and ffec-update.log */
+ * Logs (11-26): ONE file, $HOME/Documents/Reunion-log.txt, kept by the mods bundle (diag/ffec-log.js). The loader makes
+ * no log files of its own: its lines wait in globalThis.__ffecLoaderLines for the bundle's launch header, later ones go
+ * through globalThis.ffecLog, and if no bundle took the log over (none found, it threw, an old script) they are
+ * appended to Reunion-log.txt directly. */
 (function () {
   function nf(name, ret, args) { var p = Module.findGlobalExportByName(name); return p ? new NativeFunction(p, ret, args) : null; }
   function getenv(n) {
@@ -27,10 +30,21 @@
   var BASE_URL = 'https://edge.example.invalid/modder', KEY = 'ios', NAME = 'ffec-mods.js';
 
   function app(p, s) { try { var f = new File(p, 'a'); f.write(s + '\n'); f.close(); } catch (e) {} }
-  function log(s) { if (GD) app(GD + '/ffec-loader.log', s); }
+  var LINES = globalThis.__ffecLoaderLines = [], MASTER = HOME ? HOME + '/Documents/Reunion-log.txt' : null;
+  var direct = false;                                   // after the run with no bundle log: lines appended here
+  function log(s) {
+    if (typeof globalThis.ffecLog === 'function') { try { globalThis.ffecLog('[loader] ' + s); return; } catch (e) {} }
+    if (direct && MASTER) app(MASTER, stamp() + ' [loader] ' + s); else LINES.push(s);
+  }
+  // no bundle took the log over: the loader's lines go to Reunion-log.txt itself
+  function flushDirect(why) {
+    if (!MASTER || typeof globalThis.ffecLog === 'function') return;
+    app(MASTER, '\n========== ' + stamp() + ' launch (' + why + ') ==========');
+    LINES.forEach(function (s) { app(MASTER, '[loader] ' + s); }); LINES.length = 0; direct = true;
+  }
   function stamp() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }
-  function ulog(s) { if (GD) app(GD + '/ffec-update.log', stamp() + ' ' + s); log('[update] ' + s); }
+  function ulog(s) { log('[update] ' + s); }
   function readText(p) { try { return File.readAllText(p); } catch (e) { return null; } }
   function writeText(p, s) { var f = new File(p, 'w'); f.write(s); f.close(); }
   var unlinkF = nf('unlink', 'int', ['pointer']), renameF = nf('rename', 'int', ['pointer', 'pointer']);
@@ -40,7 +54,7 @@
     var mk = nf('mkdir', 'int', ['pointer', 'int']);
     if (HOME) [HOME + '/Documents', GD, HOME + '/Library', UPD].forEach(function (d) { mk(Memory.allocUtf8String(d), 0x1ff); });
   } catch (e) {}
-  log('\n=== ffec loader @' + Date.now() + ' HOME=' + HOME + ' frida=' + (typeof Frida !== 'undefined' ? Frida.version : '?') + ' ===');
+  var src = null, from = null;
 
   // ---- SHA-256 (CommonCrypto)
   var ccSha = nf('CC_SHA256', 'pointer', ['pointer', 'uint32', 'pointer']);
@@ -61,7 +75,6 @@
   catch (e) { log('mainModule.path err ' + e); }
 
   var TEST = !!globalThis.__ffecLoaderTest;            // PC test harness: only the updater, no script picked or run
-  var src = null, from = null;
   if (TEST) override = null;
   if (override) { var s0 = readText(override); if (s0 && s0.length) { src = s0; from = override; ulog('using ffec/ffec-mods.js (testing copy)'); } }
   if (!src && UPD && !TEST) {
@@ -161,27 +174,16 @@
   if (GD && readText(GD + '/no-update') !== null) ulog('update check off (ffec/no-update)');
   else if (HOME) setTimeout(function () { try { checkUpdate(); } catch (e) { ulog('update check: ' + e); } }, CHECK_AFTER_MS);
 
-  if (!src) { log('NO SCRIPT found (override=' + override + ' update=' + UF + ' bundled=' + bundled + ')'); return; }
-  // 11-19: no PC is attached in script mode, so the mods' send() / console.log went nowhere. They go to
-  // Documents/ffec/ffec-gadget.log instead (the same name as Android's), readable over USB (diag/ios_dev.py log).
-  // The file starts over past 4 MB (the last one kept as ffec-gadget.old.log).
-  var sendShim = null, conShim = null;
-  if (GD) try {
-    var GL = GD + '/ffec-gadget.log', GLsz = 0;
-    try { GLsz = File.readAllBytes(GL).byteLength; } catch (e) {}
-    if (GLsz > 4 * 1024 * 1024) { rm(GD + '/ffec-gadget.old.log'); renameF(Memory.allocUtf8String(GL), Memory.allocUtf8String(GD + '/ffec-gadget.old.log')); }
-    var glf = new File(GL, 'a');
-    var tsm = function () { var d = new Date(), z = function (n, w) { n = '' + n; while (n.length < (w || 2)) n = '0' + n; return n; }; return z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3); };
-    var glog = function (m) { try { glf.write(tsm() + ' ' + (typeof m === 'string' ? m : JSON.stringify(m)) + '\n'); glf.flush(); } catch (e) {} };
-    glog('=== ' + stamp() + ' running ' + (from === override ? 'the testing copy' : from === bundled ? 'the built-in mods' : 'a server update') + ' ===');
-    // Frida's send is read-only (on-device 11-19: "TypeError: 'send' is read-only"), so the mods run as one function
-    // with their own send / console (their top-level names - makeIl2, __MAP, ... - are only used inside the bundle)
-    var sendShim = function (m) { glog(m); }, cl = function () { glog(Array.prototype.join.call(arguments, ' ')); };
-    var conShim = { log: cl, warn: cl, error: cl, info: cl, debug: cl };
-  } catch (e) { log('gadget log: ' + e); }
+  if (!src) { log('NO SCRIPT found (override=' + override + ' update=' + UF + ' bundled=' + bundled + ')'); flushDirect('no mods'); return; }
+  // 11-19: no PC is attached in script mode, so the mods' send() / console.log went nowhere. The bundle (since 11-26)
+  // logs them into Reunion-log.txt itself (diag/ffec-log.js wraps these two); for a script without that, they are
+  // appended to Reunion-log.txt here.
+  var tsm = function () { var d = new Date(), z = function (n, w) { n = '' + n; while (n.length < (w || 2)) n = '0' + n; return n; }; return z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3); };
+  var glog = function (m) { if (!MASTER || globalThis.__ffecLogIO_on) return; app(MASTER, tsm() + ' ' + (typeof m === 'string' ? m : JSON.stringify(m))); };
+  var sendShim = function (m) { glog(m); }, cl = function () { glog(Array.prototype.join.call(arguments, ' ')); };
+  var conShim = { log: cl, warn: cl, error: cl, info: cl, debug: cl };
   log('running ' + from + ' (' + src.length + ' bytes)');
-  try {
-    if (sendShim) { new Function('send', 'console', src)(sendShim, conShim); log('ran OK (logging to ffec-gadget.log)'); }
-    else { (0, eval)(src); log('eval OK'); }
-  } catch (e) { log('run THREW: ' + (e && e.stack || e)); }
+  try { new Function('send', 'console', src)(sendShim, conShim); log('ran OK'); }
+  catch (e) { log('run THREW: ' + (e && e.stack || e)); }
+  flushDirect(from === override ? 'testing copy' : from === bundled ? 'built-in mods' : 'server update');
 })();
