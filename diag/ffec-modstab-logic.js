@@ -35,10 +35,14 @@
       desc: 'Solo fights: a skip button on your limit breaks. Races to the final hit, shows it and its damage, then ends.' },
     { key: 'bossskip', title: 'Animation Skips', sub: true, label: 'Enemy Skill skip button',
       desc: 'Solo fights: a skip button on boss skills. Races to the last hit, shows it and its damage, then ends.' },
+    { key: 'enemy', title: 'Animation Skips', sub: true, label: 'Boss movie skip button',
+      desc: 'A skip button on boss skill movies in battle. Solo fights.' },
     { key: 'speed', kind: 'stepper', st: LBSPEED, title: 'Battle Speed', label: 'Limit break speed',
       desc: 'How fast a skipped limit break or enemy skill races to its end, from x1.5 to x6.0 (x6.0 = as before).' },
     { key: 'turbo', kind: 'stepper', st: TURBO, title: 'Battle Speed', sub: true, label: 'Battle speed',
       desc: 'Solo fights run faster on top of the game\'s own speed button, from x1 (normal speed) to x3. From the next fight.' },
+    { key: 'drawmovieskip', title: 'Draws', def: false, label: 'Skip button on weapon/outfit movies',
+      desc: 'New weapon and outfit movies get a skip button.' },
     { key: 'drawoutfit', title: 'Draw Intro Outfit', label: 'Matching outfit + sword', excl: 'drawoutfitmix',
       desc: 'Draw intros show the swordsman in a random outfit holding that outfit\'s own sword.' },
     { key: 'drawoutfitmix', title: 'Draw Intro Outfit', sub: true, label: 'Random outfit + sword', def: false, excl: 'drawoutfit',
@@ -81,7 +85,9 @@
       desc: "Mako Gem Exchange's header shows the open tab's own gems instead of every gem." },
     { key: 'synthpages', title: 'Fixes', sub: true, label: 'Synthesis card fixes',
       desc: 'Synthesis cards keep their orb animation, and page 2 no longer shows blank "--" cards after Claim All.' },
-    { key: 'tutorialskip', title: 'Fixes', sub: true, def: false, label: 'Close tutorials automatically',
+    { key: 'unlockskip', title: 'Skips', def: false, label: 'Skip button on new limit break movies',
+      desc: 'The movie for a newly unlocked limit break gets a skip button.' },
+    { key: 'tutorialskip', title: 'Skips', sub: true, def: false, label: 'Close tutorials automatically',
       desc: 'Picture tutorials (like "Force Gauge: Eclipse") close by themselves. Help opened with a ? button stays.' },
     { key: 'exshadow', title: 'Fixes', sub: true, label: 'Text shadows',
       desc: 'A soft shadow under text on Exchange tiles, in the shop window and in the Menu, so it reads on busy art.' },
@@ -123,8 +129,8 @@
   var GROUPS = [
     { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Speed', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
     { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
-    { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
-    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
+    { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draws', 'Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
+    { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Skips', 'Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
   ];
   var YELLOW = 'img_ui_common_btn_positive_yellow';
   function inGroup(it, g) { return GROUPS.some(function (x) { return x.name === g && x.titles.indexOf(it.title) >= 0; }); }

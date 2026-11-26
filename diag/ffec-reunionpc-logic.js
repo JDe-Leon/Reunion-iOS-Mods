@@ -31,7 +31,7 @@
   function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
   var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true };
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true, enemy: true, unlockskip: false, drawmovieskip: false };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -720,51 +720,68 @@
         log('ready (on=' + on('noticesnew') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
-    // ============ notices dark-layer probe (11-26, temporary): ffec-misc-logic hides the notices window Home opens by
-    // itself (window + its ModalBackground), yet the screen still darkens briefly. Once per launch, 400 ms after
-    // AnnouncementModal.Setup, the window's ancestors and their siblings are logged (active, Canvas order, CanvasGroup
-    // alpha, Image alpha) so the dark layer can be named. Only while "noticesnew" is on.
+    // ============ movie skip buttons (ffec-core.js movieskip, PC 10-xx): MoviePlayer.PlayAsync / PlayPreparedMovieAsync
+    // called with skippable = false get skippable = true, skip delay 0 and SkipButtonType Display (1):
+    //   - in battle (a CutsceneSkipperPresenter is alive), solo fights only: boss skill / battle movies ("enemy", on);
+    //   - outside battle, by caller: a newly unlocked limit break (Status Stream's <OnReleaseSkillBranchesAsync> MoveNext,
+    //     "unlockskip"), a new outfit (CostumeUtility.<PlayCosutumeAcquisitionAnimationAsync>, "drawmovieskip") and a new
+    //     weapon in a draw (PlayableMovieBehaviour.PlayMovie while the draw scene runs, "drawmovieskip"); both off as on PC.
+    // While the game blocks input (InputBlocker), the movie canvas goes above the blocker so the button can be tapped.
+    // iOS argument places (disassembly of 0x1edff30 / 0x1ee0140): PlayAsync skippable [sp+0] (byte), skipButtonType
+    // [sp+4], skipDelay s0, overrideSortOrder x5; PlayPreparedMovieAsync skippable x6, skipButtonType [sp+0], skipDelay
+    // s0, overrideSortOrder x3. Caller ranges from the iOS dump (method start .. next method).
     (function () {
-      var log = logger('notices-probe');
+      var log = logger('movie-skip');
       try {
-        var UI = I.domain.assembly('UnityEngine.UI').image, cImage = UI.class('UnityEngine.UI.Image');
-        var tImage = cImage.type.object, tCG = I.domain.assembly('UnityEngine.UIModule').image.class('UnityEngine.CanvasGroup').type.object;
-        var tCanvas = I.domain.assembly('UnityEngine.UIModule').image.class('UnityEngine.Canvas').type.object;
-        var MC = {};
-        function inv(o, name, sig) {
-          var k = o.class.handle + '|' + name + '|' + sig, m = MC[k];
-          if (!m) { if (typeof sig === 'number') m = o.class.method(name, sig); else { var ts = sig.split(','); m = o.class.method(name, ts.length); m = m.overload.apply(m, ts); } MC[k] = m; }
-          var b = m.bind(o); return b.invoke.apply(b, Array.prototype.slice.call(arguments, 3));
+        var BASE = Process.getModuleByName('UnityFramework').base;
+        var CALLERS = [[0x3dde040, 0x3de00b8, 'new limit break', 'unlockskip'], [0x1633fd8, 0x1635f10, 'new outfit', 'drawmovieskip']];
+        var DRAW_WEAPON = [0x71cd18, 0x71d010, 'draw weapon', 'drawmovieskip'];
+        var drawScene = false, skipper = false, n = 0;
+        var gsb = ACS.class('Command.OutGame.Gacha.GachaSceneBehaviour');
+        HOOK.attach(gsb.method('OnBeginExecute', 1).virtualAddress, { onEnter: function () { drawScene = true; } });
+        HOOK.attach(gsb.method('OnBeginCleanup', 1).virtualAddress, { onEnter: function () { drawScene = false; } });
+        var skc = ACS.class('Command.Battle.CutsceneSkipperPresenter');
+        HOOK.attach(skc.method('Awake', 0).virtualAddress, { onEnter: function () { skipper = true; } });
+        HOOK.attach(skc.method('OnDestroy', 0).virtualAddress, { onEnter: function () { skipper = false; } });
+        var IB = ACS.class('Command.InputBlocker');
+        function realSolo() { try { return typeof globalThis.ffecRealSolo === 'function' && globalThis.ffecRealSolo(); } catch (e) { return false; } }
+        function above(ctx, self, orderReg) {           // the movie canvas above an input blocker, if one is up
+          try {
+            if (!IB.method('get_Blocking', 0).invoke()) return 'input not blocked';
+            var bo = IB.parent.method('get_Instance', 0).invoke().method('get_SortingOrder', 0).invoke();
+            var asked = ctx[orderReg].toInt32(), now = asked >= 0 ? asked : new I.Object(self).field('_defaultSortOrder').value;
+            if (now <= bo) { ctx[orderReg] = ptr(bo + 1); return 'input blocked at order ' + bo + ': movie canvas ' + now + ' -> ' + (bo + 1); }
+            return 'input blocked at order ' + bo + ', movie canvas already ' + now;
+          } catch (e) { return '! input-block check: ' + e; }
         }
-        function getc(go, t) { var c = inv(go, 'GetComponent', 'System.Type', t); return c && !c.isNull() ? c : null; }
-        function desc(tr) {
-          var go = inv(tr, 'get_gameObject', 0), s = String(inv(go, 'get_name', 0).content);
-          s += inv(go, 'get_activeInHierarchy', 0) ? '' : ' (off)';
-          var cv = getc(go, tCanvas); if (cv) s += ' [Canvas order ' + inv(cv, 'get_sortingOrder', 0) + ']';
-          var cg = getc(go, tCG); if (cg) s += ' [CG a=' + Number(inv(cg, 'get_alpha', 0)).toFixed(2) + ']';
-          var im = getc(go, tImage); if (im) { var c = inv(im, 'get_color', 0); s += ' [Image a=' + Number(c.field('a').value).toFixed(2) + ' rgb=' + [c.field('r').value, c.field('g').value, c.field('b').value].map(function (x) { return Number(x).toFixed(2); }).join(',') + (inv(im, 'get_enabled', 0) ? '' : ' disabled') + ']'; }
-          return s;
-        }
-        var done = false;
-        HOOK.attach(ACS.class('Command.OutGame.Announcement.AnnouncementModal').method('Setup', 3).virtualAddress, { onEnter: function (a) {
-          if (done || !on('noticesnew')) return;
-          done = true;
-          var h = a[0];
-          setTimeout(function () { I.perform(function () {
+        function flip(name, argc, skipAt, btnAt, orderReg) {
+          var at = ACS.class('Command.MoviePlayer').method(name, argc).virtualAddress;
+          HOOK.attach(at, { onEnter: function (a) {
             try {
-              var tr = inv(new I.Object(h), 'get_transform', 0);
-              log('window: ' + desc(tr));
-              for (var lv = 0; lv < 8; lv++) {
-                var par = inv(tr, 'get_parent', 0); if (!par || par.isNull()) break;
-                var n = inv(par, 'get_childCount', 0), sib = [];
-                for (var i = 0; i < n && i < 40; i++) { var c = inv(par, 'GetChild', 1, i); sib.push((c.handle.equals(tr.handle) ? '>' : '') + desc(c)); }
-                log('up ' + (lv + 1) + ': ' + desc(par) + ' | children: ' + sib.join(' ; '));
-                tr = par;
+              var c = this.context, sp = c.sp;
+              var skip = skipAt === 'x6' ? (c.x6.toUInt32() & 255) : sp.add(skipAt).readU8();
+              if (skip) return;
+              var why = null, key = null;
+              if (skipper) { if (!realSolo()) return; why = 'battle movie'; key = 'enemy'; }
+              else {
+                var ra = this.returnAddress.strip().sub(BASE).toUInt32(), who = null;
+                for (var i = 0; i < CALLERS.length && !who; i++) if (ra >= CALLERS[i][0] && ra < CALLERS[i][1]) who = CALLERS[i];
+                if (!who && drawScene && ra >= DRAW_WEAPON[0] && ra < DRAW_WEAPON[1]) who = DRAW_WEAPON;
+                if (!who) return;
+                why = who[2]; key = who[3];
               }
-            } catch (e) { log('probe failed: ' + e); }
-          }); }, 400);
-        } });
-        log('ready (on=' + on('noticesnew') + ')');
+              if (!on(key)) return;
+              if (skipAt === 'x6') c.x6 = ptr(1); else sp.add(skipAt).writeU8(1);
+              sp.add(btnAt).writeS32(1);
+              try { c.s0 = 0; } catch (e) {}
+              var note = skipper ? '' : ' (' + above(c, a[0], orderReg) + ')';
+              if (n++ < 30) log(why + ' movie (' + name + ') - skip button added' + note);
+            } catch (e) { log('! ' + name + ': ' + e); }
+          } });
+        }
+        flip('PlayAsync', 16, 0, 4, 'x5');
+        flip('PlayPreparedMovieAsync', 13, 'x6', 0, 'x3');
+        log('ready (battle movies ' + on('enemy') + ', new limit break ' + on('unlockskip') + ', weapon/outfit ' + on('drawmovieskip') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });
