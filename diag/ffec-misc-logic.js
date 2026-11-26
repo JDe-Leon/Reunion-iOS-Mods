@@ -21,6 +21,7 @@
     goComp: nf(0x7062008, P, [P, P, P]), addComp: nf(0x7062684, P, [P, P, P]), getType: nf(0x75851bc, P, [P, P]),
     cgAlpha: nf(0x728956c, 'void', [P, 'float', P]),
     getScale: nf(0x7070244, V3, [P, P]), setScale: nf(0x70702f4, 'void', [P, V3, P]),
+    getName: nf(0x70666b4, P, [P, P]), child: nf(0x7072008, P, [P, 'int', P]), nChild: nf(0x7071900, 'int', [P, P]),
     readAll: nf(0x4d48dc, 'bool', [P, P]), modalBg: nf(0x48640ec, P, [P, P]), cancel: nf(0x4864e70, 'void', [P, P]),
     toStr: null
   };
@@ -98,7 +99,23 @@
       else if (saved[k]) { F.setScale(t, saved[k], NULL); delete saved[k]; }
     }
     function hide(m, on) { vis(m, on); try { var mi = miFor(m, 0x48640ec); if (mi) { var bg = F.modalBg(m, mi); if (alive(bg)) vis(bg, on); } } catch (e) { wlog('notices', '! background: ' + e); } }
-    function show(why) { var m = cur; cur = null; if (!m) return; try { if (alive(m)) hide(m, true); } catch (e) { wlog('notices', '! show: ' + e); } wlog('notices', 'window shown (' + why + ')'); }
+    // 11-26: the dark flash was the modal manager's SHARED dimmer (pfb_out_game_modal_manager/pfb_out_game_modal_background,
+    // Canvas order 21, CanvasGroup), not the window's own background (probe: ffec-reunionpc notices-probe). Its alpha is
+    // held at 0 every frame while the window is hidden and for 1 s after it is closed unseen (the manager's fade-out).
+    function oname(o) { var s = F.getName(o, NULL); return ok(s) ? s.add(0x14).readUtf16String(s.add(0x10).readS32()) : ''; }
+    var dimCG = null, dimUntil = 0;
+    function dimmer(m) {
+      var t = F.tr(m, NULL);
+      for (var i = 0; i < 8 && ok(t); i++) {
+        t = F.parent(t, NULL); if (!ok(t)) break;
+        if (oname(t) !== 'pfb_out_game_modal_manager') continue;
+        for (var j = 0, n = F.nChild(t, NULL); j < n; j++) { var c = F.child(t, j, NULL); if (oname(c) === 'pfb_out_game_modal_background') { var cg = F.goComp(F.go(c, NULL), sstr('CanvasGroup'), NULL); return ok(cg) ? cg : null; } }
+      }
+      return null;
+    }
+    frameFns.push(function () { if (dimCG && (cur || Date.now() < dimUntil)) { if (alive(dimCG)) F.cgAlpha(dimCG, 0, NULL); else dimCG = null; } else if (dimCG && !cur) dimCG = null; });
+    function show(why) { var m = cur; cur = null;
+      if (dimCG) { try { if (alive(dimCG)) F.cgAlpha(dimCG, 1, NULL); } catch (e) {} dimCG = null; dimUntil = 0; } if (!m) return; try { if (alive(m)) hide(m, true); } catch (e) { wlog('notices', '! show: ' + e); } wlog('notices', 'window shown (' + why + ')'); }
     HOOK.attach(base.add(0x2028f3c), { onEnter: function () { if (ON.noticesnew) autoAt = Date.now(); } });
     HOOK.attach(base.add(0x4d2eec), {                                                                // AnnouncementModal.Setup(bool,bool,long)
       onEnter: function (a) { this.m = null; if (!autoAt || Date.now() - autoAt > 5000) { autoAt = 0; return; } autoAt = 0; this.m = a[0]; },
@@ -106,6 +123,7 @@
         if (!this.m) return;
         cur = this.m;
         try { hide(cur, false); } catch (e) { wlog('notices', '! hide: ' + e); cur = null; return; }
+        try { dimCG = dimmer(cur); if (dimCG) F.cgAlpha(dimCG, 0, NULL); wlog('notices', dimCG ? 'shared modal dimmer held clear' : '! shared modal dimmer not found'); } catch (e) { wlog('notices', '! dimmer: ' + e); }
         wlog('notices', 'Home opened the notices window by itself - hidden while it checks for unread notices');
         var mine = cur; later(6000, function () { if (cur && mine.equals(cur)) show('no answer in 6 s'); });
       }
@@ -116,7 +134,7 @@
       var m = cur, all;
       try { all = !!F.readAll(m, NULL); } catch (e) { wlog('notices', '! read check: ' + e); show('check failed'); return; }
       if (!all) { show("there's an unread notice"); return; }
-      cur = null;
+      cur = null; dimUntil = Date.now() + 1000;
       wlog('notices', 'no new notices - window closed unseen');
       later(50, function () { try { var mi = miFor(m, 0x4864e70); if (!mi) throw new Error('no MethodInfo'); if (alive(m)) F.cancel(m, mi); } catch (e) { wlog('notices', '! close: ' + e); try { hide(m, true); } catch (e2) {} } });
     } });

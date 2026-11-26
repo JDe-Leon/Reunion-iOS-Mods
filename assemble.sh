@@ -17,16 +17,16 @@ MODS=(ffec-mods-body ffec-modstab-logic ffec-bufftimers-logic ffec-atbeven-logic
       ffec-maxdamage-logic ffec-scoredungeon-logic ffec-turbo-logic ffec-lbskip-logic ffec-misc-logic ffec-story-logic ffec-partyshare-logic ffec-homemusic-logic
       ffec-hb-logic ffec-drawoutfit-logic)
 [ $COOP = 0 ] || MODS+=(ffec-coop-logic ffec-coophost-logic ffec-coopfight-logic)
-# mods ported through the bridge
-MODS+=(ffec-gcskip-logic ffec-reunionpc-logic)
-[ $BTEST = 0 ] || MODS+=(ffec-bridge-test-logic)
+# mods ported through the bridge: carried as text and run after the bridge is built (ffec-bridge-lazy.js, 11-26)
+LAZY=(ffec-gcskip-logic ffec-reunionpc-logic)
+[ $BTEST = 0 ] || LAZY+=(ffec-bridge-test-logic)
 {
   cat $D/ffec-prelude.js; echo
   cat $D/ffec-adapter.js; echo
   printf 'var __MAP='; cat $D/ffec-namemap-mods.json; printf ';\n'
   cat $D/ffec-reflect.js; echo
   # the bridge goes in as text, built on first use (ffec-bridge-lazy.js explains why)
-  python3 -I -c 'import json,sys; s=open(sys.argv[1],encoding="utf-8").read(); print(s.replace("var SRC = __FFEC_BRIDGE_SRC__", "var SRC = " + json.dumps(open(sys.argv[2],encoding="utf-8").read())), end="")' $D/ffec-bridge-lazy.js $D/ffec-bridge.js; echo
+  python3 -I -c 'import json,sys; s=open(sys.argv[1],encoding="utf-8").read(); lz="\n".join(open(f,encoding="utf-8").read() for f in sys.argv[3:]); print(s.replace("var SRC = __FFEC_BRIDGE_SRC__, LAZY = __FFEC_LAZY_SRC__,", "var SRC = " + json.dumps(open(sys.argv[2],encoding="utf-8").read()) + ", LAZY = " + json.dumps(lz) + ","), end="")' $D/ffec-bridge-lazy.js $D/ffec-bridge.js $(for m in "${LAZY[@]}"; do printf "%s " "$D/$m.js"; done); echo
   for m in "${MODS[@]}"; do cat "$D/$m.js"; echo; done
 } > "$OUT"
 if command -v node >/dev/null; then node --check "$OUT"

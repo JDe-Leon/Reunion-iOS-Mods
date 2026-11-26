@@ -25,8 +25,11 @@
     if (prevOnFlag) try { prevOnFlag(k, v); } catch (e) {}
     if (k === 'lbskip' && v !== LBON) { LBON = v; wlog('lbskip -> ' + v); }
     if (k === 'bossskip' && v !== BOSSON) { BOSSON = v; wlog('bossskip -> ' + v); }
+    if (k === 'speed') { var f = speedOf(v); if (f !== FAST) { FAST = f; wlog('speed -> ' + f + 'x'); } }
   };
-  var FAST = 6, TOTAL_DY = 90, BURST_MS = 40, REPLAY_DELAY_MS = 300, SND_FADE_S = 0.15;
+  // "speed" (Mods > Battle > Limit break speed, x1.5..x6.0; default 6 = the speed this skip always used)
+  function speedOf(v) { v = Number(v); return v >= 1.5 && v <= 6 ? v : 6; }
+  var FAST = (function () { try { return speedOf(JSON.parse(File.readAllText(FF).replace(/^\uFEFF/, '')).speed); } catch (e) { return 6; } })(), TOTAL_DY = 90, BURST_MS = 40, REPLAY_DELAY_MS = 300, SND_FADE_S = 0.15;
 
   function nf(rva, ret, args) { return new NativeFunction(base.add(rva), ret, args); }
   var P = 'pointer', V2 = ['float', 'float'], V3 = ['float', 'float', 'float'];

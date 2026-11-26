@@ -15,6 +15,15 @@
   function mlog(s) { if (nlog++ > 400) return; try { send(s); } catch (e) {} try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
 
   var MODS = 100, GAME = 0, PRIVACY = 13;
+  // stepper rows (Command.UI.NumericStepper copied from the Sound tab): integer units min..max by step; fmt = the shown
+  // text, save = the value written to ffec-features.json, load = the units for the saved value
+  var TURBO = { min: 100, max: 300, step: 25, fmt: function (c) { return 'x' + (c / 100).toFixed(2); }, save: function (c) { return Math.round(c / 25) / 4; },
+                load: function (j) { return Math.round(Math.min(3, Math.max(1, Number(j.turbo) || 1)) * 4) * 25; } };
+  var LBSPEED = { min: 150, max: 600, step: 50, fmt: function (c) { return 'x' + (c / 100).toFixed(1); }, save: function (c) { return c / 100; },
+                  load: function (j) { var v = Number(j.speed); if (!(v >= 1.5 && v <= 6)) v = 6; return Math.round(v * 2) * 50; } };
+  var RETRY_V = ['ask', 'retry', 'quit'], RETRY_T = ['Ask', 'Retry', 'Quit'];
+  var RETRY = { min: 0, max: 2, step: 1, fmt: function (c) { return RETRY_T[c] || 'Ask'; }, save: function (c) { return RETRY_V[c] || 'ask'; },
+                load: function (j) { var i = RETRY_V.indexOf(j.storyretry); return i < 0 ? 0 : i; } };
   var ITEMS = [
     { key: 'iconrows', title: 'Buff/Debuff Icons', label: 'Show all icons',
       desc: 'Every buff and debuff at once, 7 to a row, up to 3 rows, instead of 6 at a time. From the next fight.' },
@@ -26,7 +35,9 @@
       desc: 'Solo fights: a skip button on your limit breaks. Races to the final hit, shows it and its damage, then ends.' },
     { key: 'bossskip', title: 'Animation Skips', sub: true, label: 'Enemy Skill skip button',
       desc: 'Solo fights: a skip button on boss skills. Races to the last hit, shows it and its damage, then ends.' },
-    { key: 'turbo', kind: 'stepper', title: 'Battle Turbo', label: 'Battle speed',
+    { key: 'speed', kind: 'stepper', st: LBSPEED, title: 'Battle Speed', label: 'Limit break speed',
+      desc: 'How fast a skipped limit break or enemy skill races to its end, from x1.5 to x6.0 (x6.0 = as before).' },
+    { key: 'turbo', kind: 'stepper', st: TURBO, title: 'Battle Speed', sub: true, label: 'Battle speed',
       desc: 'Solo fights run faster on top of the game\'s own speed button, from x1 (normal speed) to x3. From the next fight.' },
     { key: 'drawoutfit', title: 'Draw Intro Outfit', label: 'Matching outfit + sword', excl: 'drawoutfitmix',
       desc: 'Draw intros show the swordsman in a random outfit holding that outfit\'s own sword.' },
@@ -88,11 +99,8 @@
       desc: 'Story scenes and battle dialogue skip on their own where the game offers SKIP.' },
     { key: 'storychoice', title: 'Scenes', sub: true, label: 'Random story choices', def: false,
       desc: 'A story choice window gets one of its choices picked at random.' },
-    // one key, two switches: "storyretry" is "retry", "quit" or "ask" (both off). key=value rows: see isOn / saveItem
-    { key: 'storyretry=retry', title: 'Story Battles', label: 'Lost a story battle: Retry', def: false, excl: 'storyretry=quit',
-      desc: 'The "Retry?" box after losing a story battle answers Retry by itself.' },
-    { key: 'storyretry=quit', title: 'Story Battles', sub: true, label: 'Lost a story battle: Quit', def: false, excl: 'storyretry=retry',
-      desc: 'Or answers Quit. Only one of these two can be on; both off: the game asks as usual.' },
+    { key: 'storyretry', kind: 'pips', st: RETRY, title: 'Story Battles', label: 'When you lose a story battle',
+      desc: 'Takes effect right away.' },
     { key: 'dungeonspeed', title: 'Story Battles', sub: true, label: 'Dungeon speed in story dungeons', def: false,
       desc: "The game's Dungeon Movement Speed setting works in story dungeons too, while you have the controls." },
     { key: 'chapternames', title: 'Story Screen', label: 'Show chapter names', def: false,
@@ -113,9 +121,9 @@
   }
   // the Menu window's "Reunion Mods" buttons (as Android 1.9); each opens Settings with only the rows whose title is listed
   var GROUPS = [
-    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Turbo', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
-    { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
+    { name: 'Battle', icon: 'img_ui_common_icon_battle_skip', titles: ['Animation Skips', 'Battle Speed', 'Buff/Debuff Icons', 'ATB Segments', 'Max Damage Challenge', 'Battle Fixes'] },
     { name: 'Story', icon: 'img_ui_common_icon_news', titles: ['Scenes', 'Story Battles', 'Story Screen'] },
+    { name: 'Draws', icon: 'img_ui_common_icon_gift', titles: ['Draw Intro Outfit', 'Draw Intro Swordsman', 'Stamp Sheet'] },
     { name: 'Menus', icon: 'img_ui_common_icon_home_bg', titles: ['Notices', 'Downloads', 'Party Copy / Paste', 'Home Music', 'Speed-ups', 'Fixes'] }
   ];
   var YELLOW = 'img_ui_common_btn_positive_yellow';
@@ -272,14 +280,21 @@
   function evenGaps(o) {
     if (refGap === null || o.gapsDone) return;
     o.gapsDone = true;
-    var ch = [];
-    for (var i = 0; i + 1 < o.list.length; i++) {
-      var t = o.list[i].t, nx = o.list[i + 1].t;
-      var d = child(t, DESC), nt = child(nx, o.list[i + 1].it.sub ? NAME : BAR); if (!d || !nt) continue;
-      var gap = (descBottom(d) - wTop(nt)) / F.lossy(t, NULL)[1];
-      ch.push({ t: t, h: rectH(t) + (refGap - gap), gap: gap, k: o.list[i].it.key });
+    function gaps() {
+      var ch = [];
+      for (var i = 0; i + 1 < o.list.length; i++) {
+        var t = o.list[i].t, nx = o.list[i + 1].t;
+        var d = o.list[i].bottom || child(t, DESC), nt = child(nx, o.list[i + 1].it.sub ? NAME : BAR); if (!d || !nt) continue;   // pips: below the toggles
+        var gap = (descBottom(d) - wTop(nt)) / F.lossy(t, NULL)[1];
+        ch.push({ t: t, h: rectH(t) + (refGap - gap), gap: gap, k: o.list[i].it.key });
+      }
+      return ch;
     }
+    var ch = gaps();
     if (ch.some(function (x) { return Math.abs(x.gap) > 400; })) { o.gapsDone = false; if (gapLogs++ < 4) mlog('gaps: not laid out yet'); return; }
+    var moved = false;
+    o.list.forEach(function (x) { if (x.bottom && !x.placed) { x.placed = true; moved = true; try { placePips(x); } catch (e) { mlog('pips place: ' + e); } } });
+    if (moved) ch = gaps();
     ch.forEach(function (x) { setSecH(x.t, x.h); });
     if (gapLogs++ < 2) mlog('gaps: ' + ch.map(function (x) { return x.k + ' ' + Math.round(x.gap) + '->' + Math.round(refGap); }).join(', '));
   }
@@ -289,6 +304,11 @@
     try { measureRef(pg); } catch (e) { mlog('gaps ref: ' + e); }
     var list = [];
     ITEMS.filter(function (it) { return !win || inGroup(it, win); }).forEach(function (it) {
+      if (it.kind === 'pips') {
+        try { var mp = makePips(pg, it); if (mp) list.push({ t: mp.t, go: goOf(mp.t), sw: null, it: it, bottom: mp.bottom }); }
+        catch (e) { mlog('pips ' + it.key + ': ' + (e.stack || e)); }
+        return;
+      }
       if (it.kind === 'stepper') {
         try { var ms = makeStepper(pg, it); if (ms) { setText(child(ms.t, TITLE), it.title); setText(child(ms.t, NAME), it.label); setText(child(ms.t, DESC), it.desc); list.push({ t: ms.t, go: goOf(ms.t), sw: null, it: it, al: ms.al }); } }
         catch (e) { mlog('stepper ' + it.key + ': ' + (e.stack || e)); }
@@ -321,10 +341,10 @@
   function fmtX(c) { return 'x' + (c / 100).toFixed(2); }
   function stepperShow(st, late) {
     try {
-      var c = late ? rpVal(st.h.add(NSO.sel).readPointer()) : rpVal(st.h.add(NSO.iSel).readPointer()) * st.h.add(NSO.step).readS64().toNumber();
-      if (!(c >= 100)) return;
-      [[NSO.selText, fmtX(c)], [NSO.maxText, fmtX(300)], [NSO.minText, fmtX(100)]].forEach(function (x) { var tm = st.h.add(x[0]).readPointer(); if (alive(tm)) F.setText(tm, sstr(x[1]), NULL); });
-      if (!syncing) { var v = Math.round(c / 25) / 4; if (Number(readFeat()[st.it.key] || 1) !== v) writeFeat(st.it.key, v); }
+      var S = st.it.st, c = late ? rpVal(st.h.add(NSO.sel).readPointer()) : rpVal(st.h.add(NSO.iSel).readPointer()) * st.h.add(NSO.step).readS64().toNumber();
+      if (!(c >= S.min && c <= S.max)) return;
+      [[NSO.selText, S.fmt(c)], [NSO.maxText, S.fmt(S.max)], [NSO.minText, S.fmt(S.min)]].forEach(function (x) { var tm = st.h.add(x[0]).readPointer(); if (alive(tm)) F.setText(tm, sstr(x[1]), NULL); });
+      if (!syncing) { var v = S.save(c); if (readFeat()[st.it.key] !== v) writeFeat(st.it.key, v); }
     } catch (e) { mlog('stepper show: ' + e); }
   }
   function volumeTemplate() {
@@ -362,18 +382,18 @@
     var stT = child(t, 'pfb_out_game_parts_numeric_stepper'), st = stT ? comp(stT, 'NumericStepper') : null;
     if (!st) { mlog('stepper: no NumericStepper in the volume row'); F.active(g, 0, NULL); return null; }
     steppers[st.toString()] = it;
-    var cur = Math.round(Math.min(3, Math.max(1, Number(readFeat()[it.key]) || 1)) * 4) * 25;
+    var S = it.st, cur = S.load(readFeat());
     syncing = true;
-    try { NS.setup(st, 1, 300, cur, 100, 25, 0, 0, 0, 999, 0, NS_MI); } finally { syncing = false; }
-    if (st.add(NSO.selMax).readS64().toNumber() < 300) {           // pickable up to the max, as on the Sound tab
-      st.add(NSO.selMax).writeS64(300); st.add(NSO.iSelMax).writeS64(12);
+    try { NS.setup(st, 1, S.max, cur, S.min, S.step, 0, 0, 0, 999, 0, NS_MI); } finally { syncing = false; }
+    if (st.add(NSO.selMax).readS64().toNumber() < S.max) {         // pickable up to the max, as on the Sound tab
+      st.add(NSO.selMax).writeS64(S.max); st.add(NSO.iSelMax).writeS64(S.max / S.step);
       syncing = true; try { NS.setSel(st, cur, NULL); NS.refresh(st, NULL); } finally { syncing = false; }
     }
     NS.enable(st, 1, NULL);
     var ed = st.add(NSO.events).readPointer(), n0 = ok(ed) ? ed.add(0x28).readS32() : 0;
     if (!n0) { NS.setupEvent(st, NULL); mlog('stepper: events wired'); }
     stepperShow({ h: st, it: it });
-    mlog('stepper: ' + it.key + ' row made, x' + (cur / 100) + ' (events ' + n0 + ')');
+    mlog('stepper: ' + it.key + ' row made, ' + S.fmt(cur) + ' (events ' + n0 + ')');
     var dn = st.add(0x20).readPointer();                         // _downButton (the minus)
     var cont = child(t, 'pfb_out_game_option_parts_section_content');
     var al = { mute: mute, minus: alive(dn) ? F.tr(dn, NULL) : null, cont: cont, inner: cont ? child(cont, 'Content') : null,
@@ -410,6 +430,63 @@
   }
   HOOK.attach(NS.refresh, { onEnter: function (a) { var it = steppers[a[0].toString()]; this.st = it ? { h: a[0], it: it } : null; },
     onLeave: function () { if (!this.st) return; stepperShow(this.st); lateSt = this.st; lateAt = Date.now() + 60; } });
+
+  // ================= pips: a copy of the Game tab's quality-level section (a Command.UI.ToggleButtonGroup of toggles) ===
+  // The toggles get the item's labels (st.fmt(0..max)), extra toggles are hidden; ToggleButtonGroup.Select(ToggleButton,
+  // immediate, fire) is watched for our groups and the picked index saved through st.save.
+  var TBG = 'Command.UI.ToggleButtonGroup, Assembly-CSharp', TB = 'Command.UI.ToggleButton, Assembly-CSharp';
+  var TG = { selIdx: nf(0x8EEEDC, 'void', [P, 'int', 'bool', 'bool', P]), cur: nf(0x8EE750, 'int', [P, P]) };
+  var pipGroups = {}, treeLogged = false;
+  function logTree(t, d, pre) { if (d > 5) return; kids(t).forEach(function (k) { var tm = comp(k, 'TextMeshProUGUI'); mlog('pips tree: ' + pre + nm(k) + (tm ? ' "' + tmText(tm).slice(0, 30) + '"' : '') + (F.activeSelf(goOf(k), NULL) ? '' : ' (off)')); logTree(k, d + 1, pre + '  '); }); }
+  function makePips(pg, it) {
+    var tpl = null;
+    kids(pg).forEach(function (k) { if (tpl || /^ffec-mod-/.test(nm(k))) return; if (inKids(k, TBG).length) tpl = k; });
+    if (!tpl) { mlog('pips: no section with a ToggleButtonGroup on the page'); return null; }
+    var t = F.inst(tpl, pg, NULL), g = goOf(t);
+    F.setName(g, sstr('ffec-mod-' + it.key), NULL); F.active(g, 1, NULL);
+    if (!treeLogged) { treeLogged = true; mlog('pips: template ' + nm(tpl)); try { logTree(t, 0, ''); } catch (e) { mlog('pips tree: ' + e); } }
+    var grp = inKids(t, TBG)[0], tgl = inKids(t, TB), S = it.st, n = S.max - S.min + 1;
+    if (tgl.length < n) { mlog('pips: only ' + tgl.length + ' toggles, need ' + n); F.active(g, 0, NULL); return null; }
+    // the quality row's extras: each toggle's "Recommended" label (recommend_text_locator*) and the section's own note
+    // under the toggles ("*Changing this setting will return you to the title screen.", a top-level SectionDescription)
+    tgl.forEach(function (b, i) {
+      var bt = F.tr(b, NULL);
+      kids(bt).forEach(function (k) { if (/^recommend_text_locator/.test(nm(k))) F.active(goOf(k), 0, NULL); });
+      if (i >= n) { F.active(goOf(b), 0, NULL); return; }
+      var lay = child(bt, 'Layout') || bt;
+      inKids(lay, TMPT).forEach(function (tm) { setText(F.tr(tm, NULL), S.fmt(S.min + i)); });
+    });
+    kids(t).forEach(function (k) { if (nm(k) === 'SectionDescription') F.active(goOf(k), 0, NULL); });
+    setText(child(t, TITLE), it.title); setText(child(t, NAME), it.label); setText(child(t, DESC), it.desc);
+    pipGroups[grp.toString()] = it;
+    var cur = S.load(readFeat()) - S.min;
+    syncing = true; try { TG.selIdx(grp, cur, 1, 0, NULL); } finally { syncing = false; }
+    mlog('pips: ' + it.key + ' row made (' + n + ' of ' + tgl.length + ' toggles), ' + S.fmt(S.min + cur));
+    return { t: t, bottom: F.tr(grp, NULL) };
+  }
+  // PC layout: the toggles on the description's line, starting a third of the way along the row (the short description
+  // to their left). Section children are placed by hand (setSecH keeps their offsets), so a moved group stays put.
+  function placePips(x) {
+    var d = child(x.t, DESC), line = child(x.t, NAME), g = x.bottom; if (!d || !line) return;
+    var sy = F.lossy(d, NULL)[1], tm = comp(d, 'TextMeshProUGUI'), lh = tm ? F.prefH(tm, NULL) * sy : rectH(d) * sy;
+    var dy = (wTop(d) - lh / 2) - (wTop(g) - rectH(g) * F.lossy(g, NULL)[1] / 2);
+    // 11-26 (owner: the toggles overlapped the subtitle's underline): their top stays a little below the label block
+    var lab = child(x.t, 'pfb_out_game_option_parts_section_content/Content/pfb_out_game_title_label_b');
+    if (lab) { var limit = wTop(lab) - (rectH(lab) + 6) * F.lossy(lab, NULL)[1], top = wTop(g) + dy; if (top > limit) dy -= top - limit; }
+    if (lab) dy += 15 * F.lossy(lab, NULL)[1];                        // 11-26 (owner): 30 px (15 cu) back up - it sat on the next label
+    var dx = (lEdge(d) + (rEdge(line) - lEdge(d)) * 0.3) - lEdge(g);
+    var ps = F.lossy(x.t, NULL), lp = F.getLP(g, NULL);
+    F.setLP(g, [lp[0] + dx / ps[0], lp[1] + dy / ps[1], lp[2]], NULL);
+    x.bottom = d;
+    mlog('pips: moved beside the description (' + Math.round(dx / ps[0]) + ', ' + Math.round(dy / ps[1]) + ')');
+  }
+  HOOK.attach(base.add(0x8EDBD0), {                                 // ToggleButtonGroup.Select(ToggleButton, bool, bool)
+    onEnter: function (a) { this.it = (!syncing && modsOn) ? pipGroups[a[0].toString()] : null; this.g = a[0]; },
+    onLeave: function () {
+      if (!this.it) return;
+      try { var S = this.it.st, v = S.save(S.min + TG.cur(this.g, NULL)); if (readFeat()[this.it.key] !== v) writeFeat(this.it.key, v); } catch (e) { mlog('pips save: ' + e); }
+    }
+  });
 
   function syncSwitches(o) { var j = readFeat(); o.list.forEach(function (x) { if (x.sw) try { F.swState(x.sw, isOn(j, x.it) ? 1 : 0, 0, NULL); } catch (e) { mlog('state: ' + e); } }); }
 
@@ -489,7 +566,7 @@
     HOOK.attach(base.add(r), { onEnter: function () {
       // the window may be opened again later (Refresh only): put the Game page back and take our rows away first
       try { show(false); Object.keys(ours).forEach(function (k) { ours[k].list.forEach(function (x) { if (alive(x.go)) F.destroy(x.go, NULL); }); }); } catch (e) { mlog('close: ' + e); }
-      want = false; modsOn = false; win = null; titled = false; titleAt = 0; pres = null; page = null; ours = {}; switches = {}; steppers = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
+      want = false; modsOn = false; win = null; titled = false; titleAt = 0; pres = null; page = null; ours = {}; switches = {}; steppers = {}; pipGroups = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
   });
 
   // main-thread pump (every frame; cheap when idle)
