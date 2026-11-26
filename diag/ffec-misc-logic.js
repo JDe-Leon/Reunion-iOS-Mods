@@ -90,10 +90,16 @@
       wlog('notices', '! no MethodInfo for 0x' + rva.toString(16));
       return null;
     }
+    // 11-26 (owner: the notices list came up shifted left, unreadable / untappable, when an unread notice made it show):
+    // a window with no CanvasGroup was hidden by scale 0, and its scroll list laid itself out at scale 0. Such a window
+    // now gets a CanvasGroup (type taken from the shared dimmer's) and is faded instead; scale 0 only if that fails.
+    var cgType = null;
     function vis(comp, on) {
       if (!alive(comp)) return;
       var go = F.go(comp, NULL), cg = F.goComp(go, sstr('CanvasGroup'), NULL);
+      if (!ok(cg) && !on && cgType) { try { cg = F.addComp(go, cgType, NULL); if (ok(cg)) wlog('notices', 'window had no CanvasGroup - one added to fade it'); } catch (e) { cg = null; wlog('notices', '! add CanvasGroup: ' + e); } }
       if (ok(cg)) { F.cgAlpha(cg, on ? 1 : 0, NULL); return; }
+      if (!on) wlog('notices', '! hidden by scale 0 (no CanvasGroup)');
       var t = F.tr(comp, NULL), k = t.toString();
       if (!on) { if (!saved[k]) saved[k] = F.getScale(t, NULL); F.setScale(t, [0, 0, 0], NULL); }
       else if (saved[k]) { F.setScale(t, saved[k], NULL); delete saved[k]; }
@@ -116,14 +122,19 @@
     frameFns.push(function () { if (dimCG && (cur || Date.now() < dimUntil)) { if (alive(dimCG)) F.cgAlpha(dimCG, 0, NULL); else dimCG = null; } else if (dimCG && !cur) dimCG = null; });
     function show(why) { var m = cur; cur = null;
       if (dimCG) { try { if (alive(dimCG)) F.cgAlpha(dimCG, 1, NULL); } catch (e) {} dimCG = null; dimUntil = 0; } if (!m) return; try { if (alive(m)) hide(m, true); } catch (e) { wlog('notices', '! show: ' + e); } wlog('notices', 'window shown (' + why + ')'); }
-    HOOK.attach(base.add(0x2028f3c), { onEnter: function () { if (ON.noticesnew) autoAt = Date.now(); } });
+    // 11-26 (owner: a notices window HE opened came up hidden-then-shown and shifted): the Notices button goes through
+    // ShowAnnouncementAsync too. Only the first call after a login is Home's own opening: armed at the mods' load and by
+    // each SystemOperator.LoginUserAsync (a return to the title logs in again), used up by that first call.
+    var armed = true;
+    HOOK.attach(base.add(0x577DF0), { onEnter: function () { armed = true; } });                     // SystemOperator.LoginUserAsync
+    HOOK.attach(base.add(0x2028f3c), { onEnter: function () { if (!armed) return; armed = false; if (ON.noticesnew) autoAt = Date.now(); } });   // HomeTopScreenPresenter.ShowAnnouncementAsync
     HOOK.attach(base.add(0x4d2eec), {                                                                // AnnouncementModal.Setup(bool,bool,long)
       onEnter: function (a) { this.m = null; if (!autoAt || Date.now() - autoAt > 5000) { autoAt = 0; return; } autoAt = 0; this.m = a[0]; },
       onLeave: function () {
         if (!this.m) return;
         cur = this.m;
+        try { dimCG = dimmer(cur); if (dimCG) { F.cgAlpha(dimCG, 0, NULL); if (!cgType) cgType = F.getType(dimCG, NULL); } wlog('notices', dimCG ? 'shared modal dimmer held clear' : '! shared modal dimmer not found'); } catch (e) { wlog('notices', '! dimmer: ' + e); }
         try { hide(cur, false); } catch (e) { wlog('notices', '! hide: ' + e); cur = null; return; }
-        try { dimCG = dimmer(cur); if (dimCG) F.cgAlpha(dimCG, 0, NULL); wlog('notices', dimCG ? 'shared modal dimmer held clear' : '! shared modal dimmer not found'); } catch (e) { wlog('notices', '! dimmer: ' + e); }
         wlog('notices', 'Home opened the notices window by itself - hidden while it checks for unread notices');
         var mine = cur; later(6000, function () { if (cur && mine.equals(cur)) show('no answer in 6 s'); });
       }
