@@ -743,6 +743,10 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
       desc: 'Synthesis cards keep their orb animation, and page 2 no longer shows blank "--" cards after Claim All.' },
     { key: 'tutorialskip', title: 'Fixes', sub: true, def: false, label: 'Close tutorials automatically',
       desc: 'Picture tutorials (like "Force Gauge: Eclipse") close by themselves. Help opened with a ? button stays.' },
+    { key: 'exshadow', title: 'Fixes', sub: true, label: 'Text shadows',
+      desc: 'A soft shadow under text on Exchange tiles, in the shop window and in the Menu, so it reads on busy art.' },
+    { key: 'menuclean', title: 'Fixes', sub: true, label: 'Hide Season Pass in the Menu',
+      desc: 'The Menu window no longer shows the Season Pass button.' },
     { key: 'bonustabs', title: 'Fixes', sub: true, label: 'Party screen event tabs',
       desc: "The Party screen no longer shows a tab for every open event; a fight from one of Reunion's cards shows its own event's bonus tab." },
     { key: 'lbkeep', title: 'Battle Fixes', label: 'Keep ally Limit gauge boosts',
@@ -4760,6 +4764,8 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
  *   makoheader - mako-gem-header      Mako Gem Exchange's header shows the open tab's own gems
  *   synthpages - synthesis-pages      Synthesis cards keep their orb; page 2 no longer shows "--" cards
  *   tutorialskip - close-tutorials    picture tutorials close by themselves (off by default, as on PC)
+ *   exshadow   - text-shadows         soft shadow under text on Exchange tiles, the shop window and the Menu
+ *   menuclean  - text-shadows         Menu: the Season Pass button hidden
  *   lbkeep     - keep-ally-limit      an ally skill's Limit gauge gain isn't lost when the receiver is mid-action
  */
 (function reunionPc() {
@@ -4771,7 +4777,7 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
   function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
   var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false };
+  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -5254,6 +5260,190 @@ var __MAP={"Command.Battle.CharacterStatusEffectIconPresenter":{"idx":15531,"met
           }
         });
         log('ready (on=' + on('tutorialskip') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ text-shadows (ffec-text-shadows.js, 10-03): a soft black drop shadow (TextMeshPro underlay on each
+    // text's own fontMaterial) under text on busy art - Exchange tiles (ShopGroupClusterPanel.CreateAndSetShopGroupButtonAsync,
+    // ARM64 badgeButton = a[2]), the shop window (ShopModalPresenter ModalDidOpen / ChangeContent / SetEvent /
+    // SetupSingleContentOnce, lighter shadow; Square's outlined / glowing text tightened instead) and product cards
+    // (ShopProductCellBase.ApplyModel) - and the Menu window (GlobalMenuModalPresenter.ModalWillOpen: every label, a UGUI
+    // Shadow on the icons). Menu clean-up: the Season Pass button (GlobalMenuButtonType 18) and Refund (by label; not on
+    // iOS) are hidden. Not ported: PC's TextMeshProTextStyle.ApplyTextStyle hook (fires for every styled text in the
+    // game; it only re-tightens shop product titles). Unity methods are picked by parameter types (.overload): their names
+    // are overloaded (GetComponent(Type) / (string), SetFloat(string,..) / (int,..)...). Switches "exshadow" (shadows) and
+    // "menuclean" (Season Pass hidden), both on (PC: one switch, on, no menu entry).
+    (function () {
+      var log = logger('text-shadows');
+      try {
+        var SH = { _UnderlayOffsetX: 1.0, _UnderlayOffsetY: -1.0, _UnderlayDilate: 0.55, _UnderlaySoftness: 0.35 }, SHADOW_ALPHA = 1.0;
+        var SH_LIGHT = { _UnderlayOffsetX: 0.6, _UnderlayOffsetY: -0.6, _UnderlayDilate: 0.3, _UnderlaySoftness: 0.4 }, LIGHT_ALPHA = 0.85;
+        var CRISP = { _UnderlaySoftness: 0.12, _UnderlayDilate: 0.25, _GlowOuter: 0.35, _GlowPower: 0.5 }, CRISP_OFF = 0.5, CRISP_ALPHA = 0.55, CRISP_SHARP = 0.3;
+        var HIDE_MENU = { 18: 'Season Pass' }, HIDE_LABELS = ['Season Pass', 'Refund'];
+        T('exshadow: types');
+        var tmpType = I.domain.assembly('Unity.TextMeshPro').image.class('TMPro.TextMeshProUGUI').type.object;
+        var Color = CORE.class('UnityEngine.Color'), Vector2 = CORE.class('UnityEngine.Vector2');
+        var imgType = null, shadowType = null, tintType = null;
+        function uiTypes() { if (imgType) return; var ui = I.domain.assembly('UnityEngine.UI').image; imgType = ui.class('UnityEngine.UI.Image').type.object; shadowType = ui.class('UnityEngine.UI.Shadow').type.object; }
+        var MC = {}, sCache = {}, cCache = {}, mine = {}, nMine = 0, fails = 0, logged = {}, shopLogs = 0, skipped = 0, crisped = 0;
+        function once(k, s) { if (!logged[k]) { logged[k] = 1; log(s); } }
+        // method by name + parameter types ("System.String,UnityEngine.Color") or argc, cached per class
+        function look(o, name, sig) {
+          var k = o.class.handle + '|' + name + '|' + sig, m = MC[k];
+          if (m === undefined) {
+            if (typeof sig === 'number') m = o.class.method(name, sig);
+            else { var ts = sig.split(','); m = o.class.method(name, ts.length); m = m.overload.apply(m, ts); }
+            MC[k] = m;
+          }
+          return m;
+        }
+        function inv(o, name, sig) { var m = look(o, name, sig).bind(o); return m.invoke.apply(m, Array.prototype.slice.call(arguments, 3)); }
+        function str(x) { try { return x === null || x.isNull() ? '' : String(x.content || ''); } catch (e) { return ''; } }
+        function kwOn(mt, k) { try { return !!inv(mt, 'IsKeywordEnabled', 'System.String', I.string(k)); } catch (e) { return false; } }
+        function fget(mt, k) { try { return inv(mt, 'GetFloat', 'System.String', I.string(k)); } catch (e) { return null; } }
+        function fset(mt, k, x) { inv(mt, 'SetFloat', 'System.String,System.Single', I.string(k), x); }
+        function cset(mt, k, c) { inv(mt, 'SetColor', 'System.String,UnityEngine.Color', I.string(k), c); }
+        function remember(txt, mat) { if (++nMine > 20000) { mine = {}; nMine = 0; } mine[txt.handle] = mat.handle.toString(); }
+        function styled(sm, light) {
+          var key = sm.handle + '|' + light, r = sCache[key];
+          if (r !== undefined) return r;
+          r = false;
+          try {
+            var kw = ['OUTLINE_ON'].concat(light ? ['UNDERLAY_ON', 'UNDERLAY_INNER', 'GLOW_ON'] : []);
+            for (var i = 0; i < kw.length && !r; i++) if (kwOn(sm, kw[i])) r = true;
+            if (!r) { var ow = fget(sm, '_OutlineWidth'); r = ow !== null && ow > 0.05; }
+          } catch (e) { r = false; }
+          return sCache[key] = r;
+        }
+        function crispPlan(sm) {
+          var key = sm.handle.toString(), p = cCache[key];
+          if (p !== undefined) return p;
+          var u = kwOn(sm, 'UNDERLAY_ON') || kwOn(sm, 'UNDERLAY_INNER'), g = kwOn(sm, 'GLOW_ON');
+          var v = { us: fget(sm, '_UnderlaySoftness'), ud: fget(sm, '_UnderlayDilate'), go: fget(sm, '_GlowOuter'), gp: fget(sm, '_GlowPower') };
+          p = null;
+          if (u || g) {
+            p = { f: [], c: null };
+            if (u) {
+              if (v.us !== null) p.f.push(['_UnderlaySoftness', Math.min(v.us, CRISP._UnderlaySoftness)]);
+              if (v.ud !== null) p.f.push(['_UnderlayDilate', Math.min(v.ud, CRISP._UnderlayDilate)]);
+              var ox = fget(sm, '_UnderlayOffsetX'), oy = fget(sm, '_UnderlayOffsetY');
+              if (ox !== null) p.f.push(['_UnderlayOffsetX', ox * CRISP_OFF]); if (oy !== null) p.f.push(['_UnderlayOffsetY', oy * CRISP_OFF]);
+              try { var c = inv(sm, 'GetColor', 'System.String', I.string('_UnderlayColor')); c.field('a').value = Math.min(c.field('a').value, CRISP_ALPHA); p.c = c; }
+              catch (e) { if (fails++ < 8) log('crispen color: ' + e); }
+              var sp = fget(sm, '_Sharpness'); if (sp !== null) p.f.push(['_Sharpness', Math.max(sp, CRISP_SHARP)]);
+            }
+            if (g) { if (v.go !== null) p.f.push(['_GlowOuter', v.go * CRISP._GlowOuter]); if (v.gp !== null) p.f.push(['_GlowPower', v.gp * CRISP._GlowPower]); }
+          }
+          return cCache[key] = p;
+        }
+        function crispen(txt, sm) {
+          if (mine[txt.handle] === sm.handle.toString()) return;
+          var p = crispPlan(sm); if (!p) return;
+          var mat = inv(txt, 'get_fontMaterial', 0);
+          for (var i = 0; i < p.f.length; i++) fset(mat, p.f[i][0], p.f[i][1]);
+          if (p.c) { try { cset(mat, '_UnderlayColor', p.c); } catch (e) { if (fails++ < 8) log('crispen color: ' + e); } }
+          remember(txt, mat); crisped++;
+        }
+        var black = {};
+        function blackA(A) { if (!black[A]) { var c = Color.method('get_black', 0).invoke(); c.field('a').value = A; black[A] = c; } return black[A]; }
+        function shadeText(txt, light) {
+          var sm = inv(txt, 'get_fontSharedMaterial', 0);
+          if (sm === null || sm.isNull()) return;
+          if (mine[txt.handle] === sm.handle.toString()) return;
+          if (styled(sm, light)) { skipped++; if (light) { try { crispen(txt, sm); } catch (e) { if (fails++ < 8) log('crispen: ' + e); } } return; }
+          var P = light ? SH_LIGHT : SH, A = light ? LIGHT_ALPHA : SHADOW_ALPHA;
+          var mat = inv(txt, 'get_fontMaterial', 0);
+          inv(mat, 'EnableKeyword', 'System.String', I.string('UNDERLAY_ON'));
+          cset(mat, '_UnderlayColor', blackA(A));
+          Object.keys(P).forEach(function (k) { fset(mat, k, P[k]); });
+          remember(txt, mat);
+        }
+        function texts(comp) { return inv(comp, 'GetComponentsInChildren', 'System.Type,System.Boolean', tmpType, true); }
+        function shadeUnder(comp, what, light) {
+          var arr = texts(comp), n = 0;
+          for (var i = 0; i < arr.length; i++) { try { shadeText(arr.get(i), light); n++; } catch (e) { if (fails++ < 8) log(what + ' text: ' + e); } }
+          return n;
+        }
+        function label(comp) { try { return str(inv(inv(comp, 'GetComponentInChildren', 'System.Type,System.Boolean', tmpType, true), 'get_text', 0)); } catch (e) { return ''; } }
+        function iconShadows(btn) {
+          uiTypes();
+          var imgs = inv(btn, 'GetComponentsInChildren', 'System.Type,System.Boolean', imgType, true), names = [];
+          for (var i = 0; i < imgs.length; i++) {
+            var go = inv(imgs.get(i), 'get_gameObject', 0), nm = str(inv(go, 'get_name', 0));
+            names.push(nm);
+            if (!/icon/i.test(nm)) continue;
+            if (!inv(go, 'GetComponent', 'System.Type', shadowType).isNull()) continue;
+            var sh = inv(go, 'AddComponent', 'System.Type', shadowType);
+            inv(sh, 'set_effectColor', 1, blackA(1.0));
+            var v = Vector2.method('get_one', 0).invoke(); v.field('x').value = 5; v.field('y').value = -5;
+            inv(sh, 'set_effectDistance', 1, v);
+          }
+          return names;
+        }
+        function hide(comp) { inv(inv(comp, 'get_gameObject', 0), 'SetActive', 1, false); }
+        T('exshadow: hooks');
+        HOOK.attach(ACS.class('Command.UI.ShopGroupClusterPanel').method('CreateAndSetShopGroupButtonAsync', 3).virtualAddress, {
+          onEnter: function (a) { this.btn = a[2]; },
+          onLeave: function () {
+            if (!on('exshadow') || this.btn.isNull()) return;
+            try {
+              var btn = new I.Object(this.btn);
+              if (btn.class.name !== 'ShopTopButton') { if (fails++ < 5) log('arg is ' + btn.class.name + ', not ShopTopButton'); return; }
+              var n = shadeUnder(btn, 'tile', false); once('tile', 'exchange tiles shadowed (' + n + ' texts on the first)');
+            } catch (e) { if (fails++ < 8) log('tile failed: ' + e); }
+          }
+        });
+        HOOK.attach(ACS.class('Command.OutGame.Shop.ShopProductCellBase').method('ApplyModel', 1).virtualAddress, {
+          onEnter: function (a) { this.self = a[0]; },
+          onLeave: function () {
+            if (!on('exshadow') || this.self.isNull()) return;
+            try { var n = shadeUnder(new I.Object(this.self), 'product cell', true); once('cell', 'product cells: ' + n + ' texts on the first, ' + crisped + ' tightened so far'); }
+            catch (e) { if (fails++ < 8) log('product cell failed: ' + e); }
+          }
+        });
+        var SMP = ACS.class('Command.OutGame.Shop.ShopModalPresenter');
+        function shopHook(what) { return {
+          onEnter: function (a) { this.self = a[0]; },
+          onLeave: function () {
+            if (!on('exshadow')) return;
+            try { var n = shadeUnder(new I.Object(this.self), what, true); if (shopLogs++ < 12) log(what + ': ' + n + ' texts seen, ' + skipped + ' already-outlined skipped (' + crisped + ' tightened) so far'); }
+            catch (e) { if (fails++ < 8) log(what + ' failed: ' + e); }
+          } }; }
+        HOOK.attach(SMP.method('ModalDidOpen', 0).virtualAddress, shopHook('shop window'));
+        HOOK.attach(SMP.method('ChangeContent', 1).virtualAddress, shopHook('shop tab change'));
+        HOOK.attach(SMP.method('SetEvent', 0).virtualAddress, shopHook('shop SetEvent'));
+        HOOK.attach(SMP.method('SetupSingleContentOnce', 2).virtualAddress, shopHook('shop content setup'));
+        HOOK.attach(ACS.class('Command.OutGame.GlobalMenuModalPresenter').method('ModalWillOpen', 0).virtualAddress, {
+          onEnter: function (a) { this.self = a[0]; },
+          onLeave: function () {
+            var sh = on('exshadow'), clean = on('menuclean');
+            if (!sh && !clean) return;
+            try {
+              var view = new I.Object(this.self).field('_view').value;
+              var infos = view.field('_buttonInfos').value, hidden = [], seen = [];
+              for (var i = 0; i < infos.length; i++) {
+                var info = infos.get(i); if (!info || info.isNull()) continue;
+                var btn = info.field('button').value; if (!btn || btn.isNull()) continue;
+                if (!tintType) tintType = btn.class.type.object;
+                var ty = Number(info.field('globalMenuButtonType').value), lb = label(btn);
+                seen.push(ty + ':' + lb);
+                if (clean && (HIDE_MENU[ty] || HIDE_LABELS.indexOf(lb.trim()) >= 0)) { hide(btn); hidden.push(lb || ty); continue; }
+                if (sh) try { var names = iconShadows(btn); once('icons', 'first menu button images: ' + names.join(', ')); } catch (e) { if (fails++ < 8) log('icons: ' + e); }
+              }
+              if (clean && hidden.length < HIDE_LABELS.length && tintType) {
+                var arr = texts(view);
+                for (var j = 0; j < arr.length; j++) {
+                  var t = arr.get(j), s = str(inv(t, 'get_text', 0)).trim();
+                  if (HIDE_LABELS.indexOf(s) < 0 || hidden.indexOf(s) >= 0) continue;
+                  var b = inv(t, 'GetComponentInParent', 'System.Type', tintType);
+                  if (!b.isNull()) { hide(b); hidden.push(s + ' (by text)'); }
+                }
+              }
+              var n = sh ? shadeUnder(view, 'menu', false) : 0;
+              once('menu', 'menu: ' + n + ' texts shadowed, hidden ' + JSON.stringify(hidden) + ', buttons ' + seen.join(' | '));
+            } catch (e) { if (fails++ < 8) log('menu failed: ' + e); }
+          }
+        });
+        log('ready (shadows on=' + on('exshadow') + ', menu clean-up on=' + on('menuclean') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
   });
