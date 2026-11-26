@@ -706,8 +706,9 @@
     var h0 = rectH(tpl), p0 = -1; try { p0 = gridPrefH(F.child(tpl, 1, NULL)); } catch (e) {}
     var gt = F.inst(tpl, content, NULL), g = goOf(gt);
     F.setName(g, sstr('ffec-mods-group'), NULL); menuGroup = gt;
-    // last, not first (as Reunion PC since 11-17: at the top it pushed the starter-quest guide's Wallpaper button below the locked scroll)
-    F.setSib(gt, F.nChild(content, NULL) - 1, NULL);
+    // first again (11-26, owner: Reunion PC moved its Mods buttons back to the top). 11-17 to 11-26 it was last: at the
+    // top it had pushed the starter-quest guide's Wallpaper button below the locked scroll.
+    F.setSib(gt, 0, NULL);
     inKids(gt, ADAPT).forEach(function (x) { F.enabled(x, 0, NULL); });
     var hd = inKids(F.child(gt, 0, NULL), TMPT); if (hd.length) F.setText(hd[0], sstr('Reunion Mods'), NULL);
     var grid = F.child(gt, 1, NULL), tb = null, ks = kids(grid);
