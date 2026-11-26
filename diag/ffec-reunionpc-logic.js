@@ -31,7 +31,7 @@
   function flog(s) { try { var f = new File(LG, 'a'); f.write(new Date().toISOString().substr(11, 12) + ' ' + s + '\n'); f.close(); } catch (e) {} }
   function logger(tag) { var n = 0; return function (s) { if (n++ > 200) return; try { send('[' + tag + '] ' + s); } catch (e) {} flog('[' + tag + '] ' + s); }; }
   var T = function (s) { flog('  . ' + s); };   // 11-25 step trace (written at once, so a hang shows where it stopped)
-  var ON = {}, readAt = 0, DEF = { homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true, enemy: true, unlockskip: false, drawmovieskip: false, battleautoskip: false, intro: false, stampskip: false, introautotap: false, menuspeed: false, drawskipall: false, drawautotap: false, stampautotap: false };
+  var ON = {}, readAt = 0, DEF = { noads: true, homeloop: true, fastsave: true, drawlist: true, steadytabs: false, guildtabs: true, bonustabs: true, lbkeep: true, exchangemax: true, eventseen: false, makoheader: true, synthpages: true, tutorialskip: false, exshadow: true, menuclean: true, noticesnew: true, enemy: true, unlockskip: false, drawmovieskip: false, battleautoskip: false, intro: false, stampskip: false, introautotap: false, menuspeed: false, drawskipall: false, drawautotap: false, stampautotap: false };
   function on(k) {
     var t = Date.now();
     if (t - readAt > 1000) {
@@ -718,6 +718,23 @@
           } catch (e) { log('set failed: ' + e); }
         } });
         log('ready (on=' + on('noticesnew') + ')');
+      } catch (e) { log('NOT installed: ' + e); }
+    })();
+    // ============ noads (11-26, from Android ad45847): the ad SDK (IronSource / LevelPlay, its network adapters, web view,
+    // ad-server config fetches) is started once per login by SystemOperator.LoginUserAsync. There are no ads on our
+    // servers: CommandIronSourceManager.Initialize is replaced by "initialized" (static _initialized @0x2C = true) and the
+    // SDK never starts. Switch "noads" (on, hidden).
+    (function () {
+      var log = logger('noads');
+      try {
+        var K = ACS.class('Command.CommandIronSourceManager'), calls = 0, T0 = Date.now();
+        var init = K.method('Initialize', 0), orig = new NativeFunction(init.virtualAddress, 'void', ['pointer']);
+        HOOK.replace(init.virtualAddress, new NativeCallback(function (mi) {
+          if (!on('noads')) return orig(mi);
+          try { var sf = K.staticFieldsData; if (!sf.isNull()) sf.add(0x2C).writeU8(1); } catch (e) {}
+          if (calls++ < 3) log('the ad SDK\'s start skipped at login (marked initialized; no ads on these servers)');
+        }, 'void', ['pointer']));
+        log('ready (on=' + on('noads') + ')');
       } catch (e) { log('NOT installed: ' + e); }
     })();
     // ============ movie skip buttons (ffec-core.js movieskip, PC 10-xx): MoviePlayer.PlayAsync / PlayPreparedMovieAsync

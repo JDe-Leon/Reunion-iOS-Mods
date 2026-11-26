@@ -115,7 +115,7 @@
       desc: 'Frames per second' }
   ];
   // 11-26 (owner): fixes with no menu row, always on (a saved "off" from the old menu is put back on at load)
-  var FORCED = ['fastsave', 'guildtabs', 'homeloop', 'drawlist', 'makoheader', 'synthpages', 'exshadow', 'menuclean', 'bonustabs', 'lbkeep', 'maxdamage', 'gcskip', 'noticesnew', 'fastdl'];
+  var FORCED = ['fastsave', 'guildtabs', 'homeloop', 'drawlist', 'makoheader', 'synthpages', 'exshadow', 'menuclean', 'bonustabs', 'lbkeep', 'maxdamage', 'gcskip', 'noticesnew', 'fastdl', 'noads'];
   function readFeat() { try { return JSON.parse(File.readAllText(FF).replace(/^﻿/, '')); } catch (e) { return {}; } }
   function writeFeat(k, v) { var j = readFeat(); if (j[k] === v) return; j[k] = v; try { var f = new File(FF, 'w'); f.write(JSON.stringify(j, null, 2)); f.close(); mlog(k + ' -> ' + v); } catch (e) { mlog('write: ' + e); }
     if (globalThis.ffecOnFlag) try { globalThis.ffecOnFlag(k, v); } catch (e) { mlog('onFlag ' + k + ': ' + e); } }
