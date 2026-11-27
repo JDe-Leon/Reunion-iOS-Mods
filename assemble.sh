@@ -18,7 +18,7 @@ MODS=(ffec-mods-body ffec-modstab-logic ffec-bufftimers-logic ffec-atbeven-logic
       ffec-hb-logic ffec-drawoutfit-logic ffec-fps-logic)
 [ $COOP = 0 ] || MODS+=(ffec-coop-logic ffec-coophost-logic ffec-coopfight-logic)
 # mods ported through the bridge: carried as text and run after the bridge is built (ffec-bridge-lazy.js, 11-26)
-LAZY=(ffec-gcskip-logic ffec-reunionpc-logic ffec-shopcols-logic)
+LAZY=(ffec-gcskip-logic ffec-reunionpc-logic ffec-shopcols-logic ffec-swapspeed-logic)
 [ $BTEST = 0 ] || LAZY+=(ffec-bridge-test-logic)
 {
   # 11-26: the one troubleshooting log (Documents/Reunion-log.txt) - first, so every later part logs into it

@@ -21,6 +21,11 @@
                 load: function (j) { return Math.round(Math.min(3, Math.max(1, Number(j.turbo) || 1)) * 4) * 25; } };
   var LBSPEED = { min: 150, max: 600, step: 50, fmt: function (c) { return 'x' + (c / 100).toFixed(1); }, save: function (c) { return c / 100; },
                   load: function (j) { var v = Number(j.speed); if (!(v >= 1.5 && v <= 6)) v = 6; return Math.round(v * 2) * 50; } };
+  // Character swap speed (11-26, as Android): x1.00..x5.00 in 0.25 steps (counts x100); saved as the swap time
+  // ffec-swapspeed-logic reads, "swaptime" = 0.7 / speed (x1 = 0.7 s = the game's own)
+  var SWAPT = { min: 100, max: 500, step: 25, fmt: function (c) { return 'x' + (c / 100).toFixed(2); },
+                save: function (c) { return Math.round(70000 / c) / 1000; },
+                load: function (j) { var v = Number(j.swaptime); if (!(v >= 0.1 && v <= 0.7)) return 100; return Math.min(500, Math.max(100, Math.round(70 / v / 25) * 25)); } };
   var RETRY_V = ['ask', 'retry', 'quit'], RETRY_T = ['Ask', 'Retry', 'Quit'];
   var RETRY = { min: 0, max: 2, step: 1, fmt: function (c) { return RETRY_T[c] || 'Ask'; }, save: function (c) { return RETRY_V[c] || 'ask'; },
                 load: function (j) { var i = RETRY_V.indexOf(j.storyretry); return i < 0 ? 0 : i; } };
@@ -51,6 +56,8 @@
       desc: 'How fast a skipped Limit Break plays.' },
     { grp: 'Battle', key: 'turbo', kind: 'stepper', st: TURBO, title: 'Battle Speed', sub: true, label: 'Battle turbo',
       desc: 'Speeds up solo fights, from the next fight.' },
+    { grp: 'Battle', key: 'swaptime', kind: 'stepper', st: SWAPT, title: 'Battle Speed', sub: true, label: 'Character swap speed',
+      desc: 'Solo fights: x1 is the game\'s own swap. Higher, the next character can act and swap sooner.' },
     { grp: 'Battle', key: 'atbeven', title: 'Battle HUD', label: 'Improve ATB bar spacing',
       desc: 'Extra ATB segments are as wide as the normal ones.' },
     { grp: 'Battle', key: 'iconrows', title: 'Battle HUD', sub: true, label: 'Improve buff/debuff icon layout',
