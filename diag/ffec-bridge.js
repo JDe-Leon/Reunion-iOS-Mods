@@ -485,6 +485,12 @@
     return (_nfn[key] = new NativeFunction(at, s.ret, s.args));
   }
   Il2CppMethod.prototype.bind = function (obj) { return new Il2CppMethod(this.handle, obj); };
+  // frida-il2cpp-bridge's invokeRaw(instance, ...args): an explicit instance (pointer or object) instead of a bound one
+  // (PC ffec-text-shadows uses it). Same marshalling as invoke.
+  Il2CppMethod.prototype.invokeRaw = function (instance) {
+    var a = Array.prototype.slice.call(arguments, 1), m = this.isStatic ? this : this.bind(instance);
+    return m.invoke.apply(m, a);
+  };
   Il2CppMethod.prototype.invoke = function () {
     var a = Array.prototype.slice.call(arguments), s = sigOf(this.handle), n = s.types.length;
     if (a.length !== n) raise(this.name + ' takes ' + n + ' argument(s), got ' + a.length);
@@ -535,8 +541,40 @@
     if (!m) raise("couldn't find overloaded method " + this.name + '(' + Array.prototype.slice.call(arguments).join(', ') + ')');
     return m;
   };
+  // frida-il2cpp-bridge's .generics: the generic arguments (an inflated class / method) or parameters (a definition) as
+  // classes, by reflection (GetGenericArguments); a bare parameter T has no class: null in its place (the count is right)
+  function genericsOf(reflObj) {
+    try {
+      var arr = new Il2CppObject(reflObj).method('GetGenericArguments', 0).invoke(), out = [];
+      for (var i = 0; i < arr.length; i++) { var t = arr.get(i), c = null; try { c = new Il2CppClass(klassOfType(H(t).add(0x10).readPointer())); } catch (e) {} out.push(c); }
+      return out;
+    } catch (e) { return []; }
+  }
+  Object.defineProperty(Il2CppMethod.prototype, 'generics', { get: function () { return this.isGeneric || this.isInflated ? genericsOf(this.object) : []; } });
+  Object.defineProperty(Il2CppClass.prototype, 'generics', { get: function () { return genericsOf(this.type.object); } });
+  // the number of generic parameters of a generic method definition (0 for any other method)
+  function genericCount(m) {
+    if (!m.isGeneric) return 0;
+    try { var a = new Il2CppObject(m.object).method('GetGenericArguments', 0).invoke(); return a && a.length !== undefined ? a.length : -1; }
+    catch (e) { return -1; }
+  }
+  // every method of this name in the class and its parents (frida-il2cpp-bridge's Method.overloads(), plus this one)
+  Il2CppMethod.prototype.overloads = function () {
+    var out = [], nm = this.name;
+    for (var k = this.class; k; k = k.parent) k.methods.forEach(function (m) { if (m.name === nm) out.push(m); });
+    return out;
+  };
   Il2CppMethod.prototype.inflate = function () {
     var args = Array.prototype.slice.call(arguments);
+    // as frida-il2cpp-bridge (11-28): inflating a method that is not generic, or has another number of generic parameters,
+    // takes the first overload of that name that fits - mods write go.method("GetComponent", 1).inflate(T), which picks
+    // GetComponent(Type) and relies on this to reach GetComponent<T>() (on iOS it went to MakeGenericMethod and aborted)
+    var gc0 = genericCount(this);
+    if (gc0 !== -1 && gc0 !== args.length) {
+      var all = this.overloads();
+      for (var i = 0; i < all.length; i++) if (genericCount(all[i]) === args.length) return new Il2CppMethod(all[i].handle, this._holder).inflate.apply(new Il2CppMethod(all[i].handle, this._holder), args);
+      raise('could not find inflatable signature of method ' + this.name + ' with ' + args.length + ' generic parameter(s)');
+    }
     var rmi = F.mFromHandle(this.handle, NULL);
     if (!ok(rmi)) raise('no reflection object for ' + this.name);
     var inf = F.makeGenM(rmi, typeArray(args), NULL);

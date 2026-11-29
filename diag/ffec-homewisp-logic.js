@@ -286,7 +286,7 @@
         } });
 
         // 25 times a second while a wisp is up (drift), 4 times a second otherwise (visibility, asking)
-        var errs = 0, lastTick = 0;
+        var errs = 0, lastTick = 0, asks = 0;
         setInterval(function () { I.perform(function () {
           try {
             var now = Date.now();
@@ -300,6 +300,8 @@
             asking = true;
             ask("/ec/wisp", function (r) {
               asking = false;
+              // iOS 11-28 (owner: no wisp seen yet): each answer logged (the first 20), to tell "none up" from no answer
+              if (asks++ < 20) wlog("asked: " + (r ? (r.up ? "UP " + (r.kind || "") + " " + r.id : "none up, next ask in " + Math.min(600, Math.max(30, Number(r["in"]) || 120)) + " s") : "no answer"));
               if (r && r.up && r.id) { var k1 = r.kind === "rare" ? "rare" : "small", orbs = Array.isArray(r.orbs) && r.orbs.length ? r.orbs.map(function (k) { return k === "rare" ? "rare" : "small"; }) : [k1];
                 spawn = { id: String(r.id), orbs: orbs, left: Array.isArray(r.left) && r.left.length ? r.left.map(Number).filter(function (n) { return n >= 0 && n < orbs.length; }) : [0] };
                 if (!spawn.left.length) spawn = null; nextAsk = Date.now() + 60000; }

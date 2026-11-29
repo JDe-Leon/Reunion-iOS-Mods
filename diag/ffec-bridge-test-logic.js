@@ -69,6 +69,27 @@
         var t1 = go.method('GetComponent', 0).inflate(CORE.class('UnityEngine.Transform')).invoke(), t2 = go.method('get_transform').invoke();
         return okv(t1.equals(t2), go.method('get_name').invoke().content + ': ' + t1.handle + ' vs ' + t2.handle);
       });
+      // 11-28: real-bridge behaviours the iOS shim was missing (PC / Android mods rely on them)
+      check('inflate falls back to the generic overload (GetComponent, 1)', function () {
+        var cam = CORE.class('UnityEngine.Camera').method('get_main').invoke();
+        if (cam.isNull()) return okv(true, '(no main camera right now - skipped)');
+        var go = cam.method('get_gameObject').invoke(), TR = CORE.class('UnityEngine.Transform');
+        var t1 = go.method('GetComponent', 1).inflate(TR).invoke(), t2 = go.method('get_transform').invoke();
+        return okv(t1.equals(t2), t1.handle + ' vs ' + t2.handle);
+      });
+      check('inflate with no fitting overload raises (no abort)', function () {
+        try { corlib.class('System.String').method('get_Length').inflate(Int32); return okv(false, 'no error'); }
+        catch (e) { return okv(/inflatable signature/.test(String(e)), String(e).slice(0, 120)); }
+      });
+      check('invokeRaw(instance, ...)', function () {
+        var n = list.class.method('get_Count').invokeRaw(list.handle); return okv(n === 2, n);
+      });
+      check('class / method .generics', function () {
+        var L = corlib.class('System.Collections.Generic.List`1'), Li = L.inflate(Int32);
+        var gc = CORE.class('UnityEngine.GameObject').methods.filter(function (m) { return m.name === 'GetComponent' && m.isGeneric; })[0];
+        var a = Li.generics, b = L.generics, c = gc ? gc.generics : [];
+        return okv(a.length === 1 && a[0] && a[0].name === 'Int32' && b.length === 1 && c.length === 1, 'List<Int32> ' + a.map(function (x) { return x && x.name; }) + ', List`1 ' + b.length + ', GetComponent<T> ' + c.length);
+      });
       check('delegate', function () {
         var got = null, A1 = corlib.class('System.Action`1').inflate(corlib.class('System.String'));
         var d = I.delegate(A1, function (s) { got = s.content; });
