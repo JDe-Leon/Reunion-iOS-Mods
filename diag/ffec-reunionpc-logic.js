@@ -538,7 +538,8 @@
         var Color = CORE.class('UnityEngine.Color'), Vector2 = CORE.class('UnityEngine.Vector2');
         var imgType = null, shadowType = null, tintType = null;
         function uiTypes() { if (imgType) return; var ui = I.domain.assembly('UnityEngine.UI').image; imgType = ui.class('UnityEngine.UI.Image').type.object; shadowType = ui.class('UnityEngine.UI.Shadow').type.object; }
-        var MC = {}, sCache = {}, cCache = {}, mine = {}, nMine = 0, fails = 0, logged = {}, shopLogs = 0, skipped = 0, crisped = 0;
+        var MC = {}, sCache = {}, cCache = {}, fails = 0, logged = {}, shopLogs = 0, skipped = 0, crisped = 0;
+        function unityAlive(o) { try { return !o.isNull() && !o.handle.add(0x10).readPointer().isNull(); } catch (e) { return false; } }
         function once(k, s) { if (!logged[k]) { logged[k] = 1; log(s); } }
         // method by name + parameter types ("System.String,UnityEngine.Color") or argc, cached per class
         function look(o, name, sig) {
@@ -556,7 +557,6 @@
         function fget(mt, k) { try { return inv(mt, 'GetFloat', 'System.String', I.string(k)); } catch (e) { return null; } }
         function fset(mt, k, x) { inv(mt, 'SetFloat', 'System.String,System.Single', I.string(k), x); }
         function cset(mt, k, c) { inv(mt, 'SetColor', 'System.String,UnityEngine.Color', I.string(k), c); }
-        function remember(txt, mat) { if (++nMine > 20000) { mine = {}; nMine = 0; } mine[txt.handle] = mat.handle.toString(); }
         function styled(sm, light) {
           var key = sm.handle + '|' + light, r = sCache[key];
           if (r !== undefined) return r;
@@ -589,27 +589,37 @@
           }
           return cCache[key] = p;
         }
-        function crispen(txt, sm) {
-          if (mine[txt.handle] === sm.handle.toString()) return;
-          var p = crispPlan(sm); if (!p) return;
+        // iOS 11-29: the shop's pooled cells put their font material back on every redraw, so a per-text instance was made
+        // again each time (2977 new materials in one shop visit). Now one derived material per source material (and light):
+        // the first text builds it, every later text with that source just gets it as its shared material.
+        var black = {}, derived = {}, ours = {};
+        function blackA(A) { if (!black[A]) { var c = Color.method('get_black', 0).invoke(); c.field('a').value = A; black[A] = c; } return black[A]; }
+        function crispMat(txt, sm) {
+          var p = crispPlan(sm); if (!p) return null;
           var mat = inv(txt, 'get_fontMaterial', 0);
           for (var i = 0; i < p.f.length; i++) fset(mat, p.f[i][0], p.f[i][1]);
           if (p.c) { try { cset(mat, '_UnderlayColor', p.c); } catch (e) { if (fails++ < 8) log('crispen color: ' + e); } }
-          remember(txt, mat); crisped++;
+          crisped++; return mat;
         }
-        var black = {};
-        function blackA(A) { if (!black[A]) { var c = Color.method('get_black', 0).invoke(); c.field('a').value = A; black[A] = c; } return black[A]; }
         function shadeText(txt, light) {
-          var sm = inv(txt, 'get_fontSharedMaterial', 0);
+          var sm = inv(txt, 'get_fontSharedMaterial', 0); STEP = 'got shared';
           if (sm === null || sm.isNull()) return;
-          if (mine[txt.handle] === sm.handle.toString()) return;
-          if (styled(sm, light)) { skipped++; if (light) { try { crispen(txt, sm); } catch (e) { if (fails++ < 8) log('crispen: ' + e); } } return; }
-          var P = light ? SH_LIGHT : SH, A = light ? LIGHT_ALPHA : SHADOW_ALPHA;
-          var mat = inv(txt, 'get_fontMaterial', 0);
-          inv(mat, 'EnableKeyword', 'System.String', I.string('UNDERLAY_ON'));
-          cset(mat, '_UnderlayColor', blackA(A));
-          Object.keys(P).forEach(function (k) { fset(mat, k, P[k]); });
-          remember(txt, mat);
+          var h = sm.handle.toString();
+          if (ours[h]) return;
+          var key = h + '|' + light, d = derived[key];
+          if (d === null) { skipped++; return; }
+          if (d !== undefined && unityAlive(d)) { STEP = 'set shared'; inv(txt, 'set_fontSharedMaterial', 1, d); return; }
+          STEP = 'build';
+          var mat = null;
+          if (styled(sm, light)) { skipped++; if (light) { try { mat = crispMat(txt, sm); } catch (e) { if (fails++ < 8) log('crispen: ' + e); } } }
+          else {
+            var P = light ? SH_LIGHT : SH, A = light ? LIGHT_ALPHA : SHADOW_ALPHA;
+            mat = inv(txt, 'get_fontMaterial', 0);
+            inv(mat, 'EnableKeyword', 'System.String', I.string('UNDERLAY_ON'));
+            cset(mat, '_UnderlayColor', blackA(A));
+            Object.keys(P).forEach(function (k) { fset(mat, k, P[k]); });
+          }
+          derived[key] = mat; if (mat) ours[mat.handle.toString()] = 1;
         }
         function texts(comp) { return inv(comp, 'GetComponentsInChildren', 'System.Type,System.Boolean', tmpType, true); }
         function shadeUnder(comp, what, light) {
@@ -655,11 +665,43 @@
           }
         });
         var SMP = ACS.class('Command.OutGame.Shop.ShopModalPresenter');
+        // iOS 11-29 (hook-cost measure: ChangeContent 53 ms avg / 452 ms worst, ModalWillOpen 30 ms): the shop's four hooks
+        // fire together and each walked every text in the window inside the game's frame. Now they only queue the window;
+        // one pass runs a frame later and spends up to BUDGET ms a frame, so a tab change costs the game no visible hitch.
+        var BUDGET = 3, STEP = '', Q = [], qBusy = false, iconDone = {}, labels = {}, byTextOf = {};
+        function shadeLater(root, what, light, after) {
+          for (var i = 0; i < Q.length; i++) if (Q[i].h === root.handle.toString()) { Q[i].what = what; Q[i].redo = true; return; }
+          Q.push({ h: root.handle.toString(), root: root, what: what, light: light, after: after, arr: null, i: 0, n: 0 });
+          if (!qBusy) { qBusy = true; setTimeout(qStep, 16); }
+        }
+        function qStep() {
+          I.perform(function () {
+            var q = Q[0], left = 100000, t0 = Date.now();
+            try {
+              while (q && Date.now() - t0 < BUDGET) {
+                if (q.arr === null || q.redo) {
+                  if (!unityAlive(q.root)) { Q.shift(); q = Q[0]; continue; }
+                  q.arr = texts(q.root); q.i = 0; q.n = 0; q.redo = false; left -= 2;
+                }
+                for (; q.i < q.arr.length && Date.now() - t0 < BUDGET; q.i++) {
+                  var t = q.arr.get(q.i); if (!unityAlive(t)) continue;
+                  try { STEP = 'start'; shadeText(t, q.light); q.n++; } catch (e) { if (fails++ < 8) log(q.what + ' text at ' + STEP + ': ' + e + (e.stack ? ' ' + e.stack.split('\n').slice(1, 4).join(' | ') : '')); }
+                }
+                if (q.i >= q.arr.length) {
+                  if (q.after) q.after(q.n);
+                  else if (shopLogs++ < 12) log(q.what + ': ' + q.n + ' texts seen, ' + skipped + ' already-outlined skipped (' + crisped + ' tightened) so far');
+                  Q.shift(); q = Q[0];
+                }
+              }
+            } catch (e) { if (fails++ < 8) log('shade pass failed: ' + e); Q.shift(); }
+            if (Q.length) setTimeout(qStep, 16); else qBusy = false;
+          }, 'main');
+        }
         function shopHook(what) { return {
           onEnter: function (a) { this.self = a[0]; },
           onLeave: function () {
             if (!on('exshadow')) return;
-            try { var n = shadeUnder(new I.Object(this.self), what, true); if (shopLogs++ < 12) log(what + ': ' + n + ' texts seen, ' + skipped + ' already-outlined skipped (' + crisped + ' tightened) so far'); }
+            try { shadeLater(new I.Object(this.self), what, true); }
             catch (e) { if (fails++ < 8) log(what + ' failed: ' + e); }
           } }; }
         HOOK.attach(SMP.method('ModalDidOpen', 0).virtualAddress, shopHook('shop window'));
@@ -678,22 +720,27 @@
                 var info = infos.get(i); if (!info || info.isNull()) continue;
                 var btn = info.field('button').value; if (!btn || btn.isNull()) continue;
                 if (!tintType) tintType = btn.class.type.object;
-                var ty = Number(info.field('globalMenuButtonType').value), lb = label(btn);
+                var bh = btn.handle.toString(), ty = Number(info.field('globalMenuButtonType').value), lb = labels[bh] || (labels[bh] = label(btn));  // iOS 11-29: labels read once per button
                 seen.push(ty + ':' + lb);
                 if (clean && (HIDE_MENU[ty] || HIDE_LABELS.indexOf(lb.trim()) >= 0)) { hide(btn); hidden.push(lb || ty); continue; }
-                if (sh) try { var names = iconShadows(btn); once('icons', 'first menu button images: ' + names.join(', ')); } catch (e) { if (fails++ < 8) log('icons: ' + e); }
+                if (sh && iconDone[btn.handle.toString()]) continue;  // iOS 11-29: buttons persist between opens; scan each once
+                if (sh) try { var names = iconShadows(btn); iconDone[btn.handle.toString()] = 1; once('icons', 'first menu button images: ' + names.join(', ')); } catch (e) { if (fails++ < 8) log('icons: ' + e); }
               }
-              if (clean && hidden.length < HIDE_LABELS.length && tintType) {
+              // iOS 11-29: the by-text search walked every menu text on every open; done once per menu view, the buttons kept
+              var vh = view.handle.toString(), byText = byTextOf[vh];
+              if (clean && byText && byText.length) byText.forEach(function (x) { if (unityAlive(x.b)) { hide(x.b); hidden.push(x.s + ' (by text)'); } });
+              else if (clean && hidden.length < HIDE_LABELS.length && tintType) {
+                byText = byTextOf[vh] = [];
                 var arr = texts(view);
                 for (var j = 0; j < arr.length; j++) {
                   var t = arr.get(j), s = str(inv(t, 'get_text', 0)).trim();
                   if (HIDE_LABELS.indexOf(s) < 0 || hidden.indexOf(s) >= 0) continue;
                   var b = inv(t, 'GetComponentInParent', 'System.Type', tintType);
-                  if (!b.isNull()) { hide(b); hidden.push(s + ' (by text)'); }
+                  if (!b.isNull()) { hide(b); hidden.push(s + ' (by text)'); byText.push({ b: b, s: s }); }
                 }
               }
-              var n = sh ? shadeUnder(view, 'menu', false) : 0;
-              once('menu', 'menu: ' + n + ' texts shadowed, hidden ' + JSON.stringify(hidden) + ', buttons ' + seen.join(' | '));
+              if (sh) shadeLater(view, 'menu', false, function (n) { once('menu', 'menu: ' + n + ' texts shadowed, hidden ' + JSON.stringify(hidden) + ', buttons ' + seen.join(' | ')); });
+              else once('menu', 'menu: hidden ' + JSON.stringify(hidden) + ', buttons ' + seen.join(' | '));
             } catch (e) { if (fails++ < 8) log('menu failed: ' + e); }
           }
         });

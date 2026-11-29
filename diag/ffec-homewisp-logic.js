@@ -287,10 +287,12 @@
 
         // 25 times a second while a wisp is up (drift), 4 times a second otherwise (visibility, asking)
         var errs = 0, lastTick = 0, asks = 0;
-        setInterval(function () { I.perform(function () {
+        // 11-29 (hook-cost measure: the main-thread queue was the costliest hook): the check is only queued when it is due -
+        // 25 a second while an orb drifts, 4 a second otherwise (it was queued 25 a second always and skipped there)
+        (function wispLoop() { setTimeout(wispLoop, ws.length ? 40 : 250); I.perform(function () {
           try {
             var now = Date.now();
-            if (!ws.length && now - lastTick < 250) return;
+            if (!ws.length && now - lastTick < 200) return;
             lastTick = now;
             var top = enabled() && ours() && onTop();
             if (!top) { if (ws.length) kill(); return; }
@@ -308,7 +310,7 @@
               else nextAsk = Date.now() + Math.min(600, Math.max(30, Number(r && r["in"]) || 120)) * 1000;
             });
           } catch (e) { if (errs++ < 10) wlog("! tick: " + (e.stack || e)); }
-        }, "main"); }, 40);
+        }, "main"); })();
         wlog("ready (on=" + enabled() + ")");
       } catch (e) { wlog("NOT installed: " + (e.stack || e)); }
     });

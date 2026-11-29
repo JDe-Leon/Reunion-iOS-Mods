@@ -127,11 +127,18 @@
       }
       var gcs = LIST.methods.filter(function (m) { return /IInfiniteScroller\.GetCellSize$/.test(m.name); })[0];
       var gcsOrig = new NativeFunction(gcs.virtualAddress, "float", ["pointer", "pointer", "int", "pointer"]);
-      var TRIED = {};
+      var TRIED = {}, GCACHE = {}, gcN = 0;
       HOOK.replace(gcs.virtualAddress, new NativeCallback(function (self, sc, idx, mi) {
         var v = gcsOrig(self, sc, idx, mi);   // calls through to the original from inside the replacement
+        var ck = null;
         try {
           if (BUILT === 3 || self.isNull()) return v;
+          // iOS 11-29 (hook-cost measure): asked for every row on every layout pass while scrolling - the answer is kept per
+          // (model list, row, columns), read straight from memory (ShopProductList._cellModels @0x28, dump.cs)
+          ck = self.add(0x28).readPointer() + ":" + idx + ":" + BUILT;
+          var hit = GCACHE[ck]; if (hit && hit.v0 === v) return hit.h;
+          if (++gcN > 4000) { GCACHE = {}; gcN = 0; }
+          GCACHE[ck] = { v0: v, h: v };   // "no change" unless worked out below
           var list = new I.Object(self), models = list.field("_cellModels").value;
           if (models.isNull()) return v;
           var model = models.method("get_Item").invoke(idx);
@@ -146,6 +153,7 @@
           }
           if (!sz || Math.abs(v - sz.H0) > 0.5) return v;
           var h1 = hOf(sz, BUILT);
+          GCACHE[ck].h = h1;
           if (sized++ < 6) slog("GetCellSize(" + idx + ", " + key + "): " + v.toFixed(1) + " -> " + h1.toFixed(1) + " (" + BUILT + " per row)");
           return h1;
         } catch (e) { slog("! GetCellSize: " + e); }
@@ -270,6 +278,13 @@
               var cell = new I.Object(this.c), arr = cell.field(FIELD).value;
               if (arr.isNull() || arr.length !== BUILT) return;
               if (BUILT === 3) { if (WIRED[k] === false) rewire(this.c, arr); return; }
+              // iOS 11-29 (hook-cost measure: ~4 ms a redraw): a row already laid out, wired and cleaned whose first and last
+              // columns are still where we put them is left alone (2 reads instead of the whole layout)
+              if (L && FIXED[k] === BUILT && WIRED[k] === true && L.xs.length === BUILT) {
+                var x0 = v3(arr.get(0).method("get_transform").invoke(), "get_localPosition")[0];
+                var xn = v3(arr.get(BUILT - 1).method("get_transform").invoke(), "get_localPosition")[0];
+                if (Math.abs(x0 - L.xs[0]) < 0.01 && Math.abs(xn - L.xs[BUILT - 1]) < 0.01) return;
+              }
               var ts = [];
               for (var i = 0; i < BUILT; i++) ts.push(arr.get(i).method("get_transform").invoke());
               // always from the live rect: a row grown at setup was measured before layout (the prefab's 968, not 958)

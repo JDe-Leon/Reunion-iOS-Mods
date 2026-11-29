@@ -361,6 +361,7 @@
         var DI = UOBJ.methods.filter(function (m) { return m.name === "DestroyImmediate" && m.parameterCount === 1; })[0];
         var kidsOf = function (go, k) { return go.method("GetComponentsInChildren").overload("System.Type", "System.Boolean").invoke(k.type.object, true); };
         var nameOf = function (o) { return o.method("get_name").invoke().content || ""; };
+        var boxShown = false;   // 11-29: the title scroll and the controls' relabel run only while the box is on screen
         var tpl = null, holder = null, parking = false, box = null, models = [], setLabel = null, selLabel = null;
         var park = function (src) {
           if (tpl && alive(tpl)) return;
@@ -490,7 +491,7 @@
           if (mq.loop) wlog("title scrolls: " + w.toFixed(0) + " px in a " + room.toFixed(0) + " px strip");
         };
         setInterval(function () {
-          if (!mq.loop || !mq.t) return;
+          if (!mq.loop || !mq.t || !boxShown) return;
           I.perform(function () {
             try {
               if (!alive(mq.t)) { mq.t = null; mq.loop = 0; return; }
@@ -567,6 +568,7 @@
           if (!box || !alive(box)) return;
           if (!show) try { box.method("CloseOptionImmediate").invoke(); } catch (e) {}
           box.method("get_gameObject").invoke().method("SetActive").invoke(!!show && on);
+          boxShown = !!show && on;
         };
         var addBox = function (home) {
           if (box && alive(box)) return;
@@ -598,6 +600,7 @@
           try { var ts = kidsOf(go, TMPK); for (var t = 0; t < ts.length; t++) if (nameOf(ts.get(t).method("get_gameObject").invoke()) === "ChapterNameLabel") { setLabel = ts.get(t); break; } } catch (e) {}
           fitBig();
           fill();
+          boxShown = true;
           wlog("box on Home (bottom right, opens upward; " + ENTRIES.length + " entries)");
           // the controls row on a later frame (11-28 iOS: box + list + row in one frame was ~110 ms, a pop in the song)
           later(100, function () { if (!box || !alive(box)) return; try { addControls(go); } catch (e) { wlog("! controls: " + (e.stack || e)); } }, "controls");
@@ -714,7 +717,7 @@
             try { ctl.t[k].method("set_text").invoke(I.string(txt)); } catch (e) {}
           });
         };
-        setInterval(function () { if (ctl) I.perform(function () { try { refresh(false); } catch (e) {} }, "main"); }, 500);
+        setInterval(function () { if (ctl && boxShown) I.perform(function () { try { refresh(false); } catch (e) {} }, "main"); }, 500);
         // Shown only while Home is on its own Top page. Story, the battle menus, Growth etc. are pages of the same Home
         // screen (HomeContentState: Top = 1), not other screens, so Home's open / close calls don't follow them; and a
         // return from a deeper screen (Growth > Characters) may skip OnOpenComplete (11-18). So: checked 4 times a second
@@ -765,6 +768,7 @@
         setInterval(function () { I.perform(function () {
           try {
             var top = onTop();
+            boxShown = !!(top && on && box && alive(box));
             // iOS 11-28 (owner: the box came ~5 s after Home): the template's load (in the background) and the icons (one per
             // tick, ~15 ms each) are made ahead, from the title on - at Home the box is only copied and filled
             // 11-28 (owner: a new pop on the title screen with the preload running there): it starts 1.5 s after the login

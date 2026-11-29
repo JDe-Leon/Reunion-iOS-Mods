@@ -28,7 +28,7 @@ LAZY=(ffec-gcskip-logic ffec-reunionpc-logic ffec-shopcols-logic ffec-swapspeed-
   printf 'var __MAP='; cat $D/ffec-namemap-mods.json; printf ';\n'
   cat $D/ffec-reflect.js; echo
   # the bridge goes in as text, built on first use (ffec-bridge-lazy.js explains why)
-  python3 -I -c 'import json,sys; s=open(sys.argv[1],encoding="utf-8").read(); lz="\n".join(open(f,encoding="utf-8").read() for f in sys.argv[3:]); print(s.replace("var SRC = __FFEC_BRIDGE_SRC__, LAZY = __FFEC_LAZY_SRC__,", "var SRC = " + json.dumps(open(sys.argv[2],encoding="utf-8").read()) + ", LAZY = " + json.dumps(lz) + ","), end="")' $D/ffec-bridge-lazy.js $D/ffec-bridge.js $(for m in "${LAZY[@]}"; do printf "%s " "$D/$m.js"; done); echo
+  python3 -I -c 'import json,sys; s=open(sys.argv[1],encoding="utf-8").read(); lz="\n".join("globalThis.__ffecMod = " + json.dumps(f.rsplit("/",1)[-1][:-3]) + ";\n" + open(f,encoding="utf-8").read() for f in sys.argv[3:]); print(s.replace("var SRC = __FFEC_BRIDGE_SRC__, LAZY = __FFEC_LAZY_SRC__,", "var SRC = " + json.dumps(open(sys.argv[2],encoding="utf-8").read()) + ", LAZY = " + json.dumps(lz) + ","), end="")' $D/ffec-bridge-lazy.js $D/ffec-bridge.js $(for m in "${LAZY[@]}"; do printf "%s " "$D/$m.js"; done); echo
   cat $D/ffec-early-logic.js; echo
   # the deferred mods run by global eval, which can't see this script's own top-level names: publish them
   printf 'globalThis.makeIl2 = makeIl2; globalThis.__MAP = __MAP; if (typeof globalThis.send !== "function") globalThis.send = send;\n'
@@ -37,7 +37,7 @@ LAZY=(ffec-gcskip-logic ffec-reunionpc-logic ffec-shopcols-logic ffec-swapspeed-
   # launch deaths cluster while hooks go in during the +15 s load. Only the helpers above and fast downloads load at once.
   printf '(function () {\n  var DEFER = '
   python3 -I -c 'import json,sys; print(json.dumps([[f, open(f,encoding="utf-8").read()] for f in sys.argv[1:]]), end="")' $(for m in "${MODS[@]}"; do printf "%s " "$D/$m.js"; done)
-  printf ';\n  setTimeout(function () {\n    DEFER.forEach(function (m) { try { new Function("send", "console", "File", m[1])(send, console, File); } catch (e) { try { send("[load] ! " + m[0] + ": " + (e.stack || e)); } catch (_) {} } });\n    DEFER = null;\n  }, 5000);\n})();\n'
+  printf ';\n  setTimeout(function () {\n    DEFER.forEach(function (m) { globalThis.__ffecMod = m[0].replace(/^.*\//, \"\").replace(/\.js$/, \"\"); try { new Function("send", "console", "File", m[1])(send, console, File); } catch (e) { try { send("[load] ! " + m[0] + ": " + (e.stack || e)); } catch (_) {} } });\n    DEFER = null;\n  }, 5000);\n})();\n'
 } > "$OUT"
 if command -v node >/dev/null; then node --check "$OUT"
 elif command -v py.exe >/dev/null; then   # no node in WSL: Windows Python's esprima (11-25: a bundle that didn't parse ran no mods at all)
