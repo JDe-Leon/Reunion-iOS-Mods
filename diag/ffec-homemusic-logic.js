@@ -41,7 +41,8 @@
   var TITLES = {"bc_001":"Theme of Turks (BC-FFVII-Version)","bc_002":"Mission","bc_003":"Survive","bc_004":"Secret Action","bc_005":"Theme of Elfe","bc_006":"Black Beat","bc_007":"Desperate Crisis","bc_008":"Last Labyrinth","bc_009":"Rebirth","cc_004":"First Mission (from FFVII 'Opening - Bombing Mission')","cc_005":"Mako City","cc_006":"Vigilant Night","cc_007":"Encounter","cc_008":"CRISIS CORE Theme - Dreams and Honor","cc_009":"Last Order-Crisis Mix (from LAST ORDER FFVII)","cc_010":"The Terrible Truth","cc_011":"Roaming in the Afternoon Sun","cc_012":"Conflict","cc_013":"The Iron Beast","cc_014":"CRISIS CORE Theme - Under the Apple Tree","cc_015":"The Summoned (from FFVII 'Fight on!')","cc_016":"Burden to Bear","cc_017":"Timely Ambush (from FFVII 'Let the Battles Begin!')","cc_018":"Dark Suits (from FFVII 'Turks' Theme')","cc_019":"Pipes and Steel (from LAST ORDER FFVII)","cc_020":"Combat","cc_021":"CRISIS CORE Theme - The Scars That Remain","cc_022":"A Flower Blooming in the Slums (from FFVII 'Aerith's Theme')","cc_023":"Eyes the Color of the Sky","cc_025":"Anguish","cc_026":"March Through Harsh Terrain (from LAST ORDER FFVII)","cc_027":"A Moment of Camaraderie","cc_028":"Black Wing Unfurled","cc_029":"CRISIS CORE Theme - True Motives","cc_030":"No Honor Remains","cc_032":"Where Light Does Not Reach","cc_033":"New Developments","cc_034":"Mako Monopoly (from FFVII 'Shinra Company')","cc_035":"CRISIS CORE Theme - New Assignment","cc_036":"The Shrouded Village (from FFVII 'Heart of Anxiety')","cc_037":"Parting of Ways","cc_038":"The Ominous Mansion","cc_040":"Prelude to Destruction","cc_041":"Vengeance on the World (from FFVII 'One-Winged Angel')","cc_042":"Night of Seclusion","cc_043":"Duty and Friendship","cc_044":"CRISIS CORE Theme - Blazing Through the Battlefield","cc_045":"Escape into the Wasteland","cc_046":"Resolution","cc_047":"Wandering under the Moonlight","cc_050":"The Planet Has Become My Guardian","cc_052":"The Price of Freedom","cc_053":"Living Legacy","dc_001":"Flicker","dc_008":"Azul the Cerulean","dc_010":"Abhorrence Whirls","dc_012":"Undulation","dc_014":"Ten Year Reunion","dc_016":"Fight Tune \"Killing One Another\"","dc_018":"Memories with Lucrecia","dc_019":"Sneaky Cait Sith","dc_020":"Darkness","dc_021":"Lifestream","dc_022":"Rosso the Crimson","dc_023":"Mysterious Ninja","dc_024":"Ninja Girl of Wutai","dc_025":"Sudden Parting","dc_026":"Discovery in Sadness","dc_027":"A Proposal","dc_033":"Fight Tune \"Crimson Impact\"","dc_034":"Under a Full Moon","dc_036":"Transformation into Chaos","dc_037":"Splinter of Sadness","dc_038":"Deep Darkness of Shinra","dc_040":"Forgotten Tears","dc_041":"Fight Tune \"Messenger of the Dark\"","dc_042":"Awakening","dc_043":"Fight Tune \"The Immaculate\"","dc_052":"First Encounters","dc_053":"Dark Feelings","dc_060":"Bad Feeling","dc_062":"Immaculate Frenzy","dc_064":"Meeting in the Rain","dc_066":"Lucrecia's Research","dc_067":"Flying High","dc_068":"Pure Stream","dc_070":"Central Complex","dc_071":"Uncontrollable Darkness","dc_072":"True Beast","dc_073":"Crumbling Mind","dc_075":"Redeem the World","ff7_001":"The Prelude","ff7_002":"Opening - Bombing Mission","ff7_003":"Mako Reactor","ff7_004":"Anxiety","ff7_005":"Tifa's Theme","ff7_006":"Barret's Theme","ff7_007":"Hurry!","ff7_008":"Lurking in the Darkness","ff7_009":"Shinra, Inc","ff7_010":"Let the Battles Begin!","ff7_011":"Fanfare","ff7_012":"Flowers Blooming in the Church","ff7_013":"Turks' Theme","ff7_014":"Under the Rotting Pizza","ff7_015":"The Oppressed","ff7_016":"Honeybee Inn","ff7_017":"Who...Are You?","ff7_018":"Don of the Slums","ff7_019":"Infiltrating Shinra","ff7_020":"Fight On!","ff7_021":"Red XIII's Theme","ff7_022":"The Chase","ff7_023":"Dear to the Heart","ff7_024":"Main Theme of Final Fantasy VII","ff7_025":"On Our Way","ff7_026":"Good Night, Until Tomorrow","ff7_027":"On That Day, Five Years Ago","ff7_028":"Farm Boy","ff7_029":"Waltz de Chocobo","ff7_032":"In Search of the Man in Black","ff7_034":"Rufus' Welcoming Ceremony","ff7_035":"It's Hard to Stand on Both Feet!","ff7_036":"Trail of Blood","ff7_037":"J-E-N-O-V-A","ff7_039":"Costa del Sol","ff7_040":"Mark of a Traitor","ff7_041":"Mining Town","ff7_042":"Gold Saucer","ff7_043":"Cait Sith's Theme","ff7_044":"Desert Wasteland","ff7_045":"Cosmo Canyon","ff7_046":"Lifestream","ff7_047":"The Great Warrior","ff7_048":"Descendant of Shinobi","ff7_049":"Those Chosen by the Planet","ff7_050":"The Nightmare Begins","ff7_051":"Cid's Theme","ff7_053":"Wutai","ff7_054":"Stolen Materia","ff7_057":"Jackpot!","ff7_058":"Tango of Tears","ff7_060":"Words Drowned by Fireworks","ff7_061":"Forested Temple","ff7_062":"Listen to the Cries of the Planet","ff7_063":"Aerith's Theme","ff7_064":"Buried in Snow","ff7_065":"The North Cave","ff7_066":"Reunion","ff7_067":"Who... Am I?","ff7_068":"Shinra's Full-Scale Assault","ff7_069":"Attack of the Weapon","ff7_070":"The Highwind Takes to the Skies","ff7_072":"Provincial Town","ff7_073":"From the Edge of Despair","ff7_074":"Other Side of the Mountain","ff7_075":"Hurry Up!","ff7_076":"Launching a Dream into Space","ff7_078":"Open Your Heart","ff7_082":"Birth of a God","ff7_083":"One-Winged Angel","ff7_087":"FF7 Ever Crisis Title Theme","fs_002":"Battle Theme","fs_003":"Boss Battle Theme 1","fs_004":"Team Glenn","fs2_005":"The First Soldier Episode II Battle Theme","fs2_006":"The First Soldier Episode II Boss Battle Theme","fs2_007":"Blademaster Masamune","fs2_009":"Demon Masamune","fs2_011":"Spirit Demon Masamune","fs2_014":"Revenant Mother Alissa - JENOVA","fs_014":"Boss Battle Theme 2","fs_029":"Boss Battle Theme 3","ev_002":"A Resonant Waltz Battle","ev_009":"A Holiday Battle","ev_059":"The All Knowing Slime and the Thespian Soldier","ev_067":"Lightning Battle","ev_072":"2B & Pod 042 Battle","ev_086":"Ultimate Weapon Majeure Battle","ev_041":"Kefka EX Battle","r01_052":"Odin Battle","ff7_086":"Those Chosen by the Planet - Bell Only","fs_007":"The Rhadore Archipelago","fs_013":"The Professor","fs_011":"Observable Conclusions","fs_010":"Just Run!","fs_009":"The Orchard","fs_008":"A Total Lie","fs_006":"Rosen's Theme","fs_005":"Alone","fs_016":"Flow of Mana","fs_012":"Padapili Sea Cave","fs_019":"Rhadore - Main Island","fs_017":"Logues Ruins","fs_020":"Rhadoran Pursuit","fs_023":"One-Winged","fs_022":"Sunsin Cave","fs_026":"Cawpine Caverns","fs_021":"Battle Theme 2","fs_024":"Cries of the Planet","fs_027":"Grastia Path","fs_030":"Hanaja Hill","fs_032":"Buno D'rhad","fs_031":"Becoming a Hero","ev_001":"Pumpkin Fest","ev_014":"Happy New Year","ev_015":"Chocobo Theme Celebration","ev_029":"Knights of Judgment - Project Zero Remnant","ev_044":"Beach Festival","ev_045":"The Cetra's Story - Birth of the Destroyer","fs2_001":"The Forbidden Land","fs2_003":"Return","fs2_004":"The Looming Trials","fs2_008":"To Robio","fs2_010":"Memories of the Land","fs2_012":"The Abandoned Palace Gardens","fs2_013":"Scarlet Pavilion of Igara","fs_028":"Flames of Shinra Opposition","r02_074":"Sealed Memory","r01_006":"Mako Reactor 1 - Battle Edit","r01_050":"Tightrope","r01_051":"Maze of Scrap Metal","r01_056":"The Airbuster","r01_059":"The Turks: Reno","r01_084":"Hell House","r01_096":"Abzu","r01_108":"Eligor","r01_122":"Infinity's End","r01_146":"Rufus Shinra","r01_147":"The Arsenal","r01i_03":"Descendant of Shinobi - Battle Edit","ev_003":"A Place to Call Home","ev_004":"Fanfare (FFIX)","ev_006":"Beyond the Twilight","ev_007":"Black Waltz","ev_036":"Battle (FFVI)","ev_037":"Kefka","ev_038":"Terra's Theme","ev_039":"Searching for Friends","ev_046":"The Decisive Battle","ev_065":"The Promise","ev_066":"The Sunleth Waterscape","ev_081":"Separate Paths","ev_082":"Prelude to Final Fantasy XIII","ev_083":"Lightning's Theme","ev_084":"Sustained by Hate","ev_074":"For the Reunion","ev_079":"Divinity II","ev_080":"Advent - One-Winged Angel","ev_010":"Midnight Rendezvous","ev_023":"High Five","ev_024":"An Unforgettable Night","ev_057":"Let the Battles Begin! -Remake-","ev_021":"Materia Guardian","ev_058":"Battle Square - Musclehead Colosseum"};
   // the dropdown's entries: { label, cue ("" game's own, "mute", a cue; null = a set heading) }
   // 11-19: "Random" = a different track each time the home song starts (and again on picking Random)
-  var ENTRIES = [{ label: "Game default", cue: "" }, { label: "Silence", cue: "mute" }, { label: "Random", cue: "random" }, { label: "Hide Music Menu", cue: "hide" }];
+  // 11-28 (owner): Silence and Random left the list - the controls row has pause and shuffle (a saved "mute" / "random" plays the game's song)
+  var ENTRIES = [{ label: "Game default", cue: "" }, { label: "Hide Music Menu", cue: "hide" }];
   SETS.forEach(function (s) {
     ENTRIES.push({ label: "— " + s[1] + " —", cue: null });
     // the list shows a track's title (its code when it has none); the closed box shows the code and the title apart, below.
@@ -60,6 +61,7 @@
       var j = JSON.parse(File.readAllText(FF).replace(/^﻿/, ""));
       on = j.homemusic !== false;
       var v = typeof j.homemusictrack === "string" ? j.homemusictrack : "";
+      if (v === "mute" || v === "random") v = "";   // 11-28: no longer in the list
       pick = v === "mute" || v === "random" || /^bgm_[a-z0-9_]+$/.test(v) ? v : "";
       loopAll = j.homemusicloop === "all";
       shuffleOn = j.homemusicshuffle === true;
@@ -452,7 +454,7 @@
         var MQ_SPEED = 45, MQ_HOLD = 1500, MQ_GAP = "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0";
         var mqPos = null;
         var mqBuild = function () {
-          if (mq.t && alive(mq.t)) return true;
+          if (mq.t && alive(mq.t) && alive(mq.crt)) return true;
           if (mq.failed || !setLabel || !alive(setLabel)) return false;
           var lgo = setLabel.method("get_gameObject").invoke(), layer = lgo.method("get_layer").invoke(), lrt = setLabel.method("get_transform").invoke();
           var fs = Number(setLabel.method("get_fontSize").invoke());
@@ -473,6 +475,7 @@
           try { t.method("set_enableWordWrapping").invoke(false); } catch (e) {}
           try { t.method("set_color").invoke(setLabel.method("get_color").invoke()); } catch (e) {}
           if (!mqPos) mqPos = new NativeFunction(RTK.method("set_anchoredPosition", 1).virtualAddress, "void", ["pointer", ["float", "float"], "pointer"]);
+          alive(t); alive(trt); alive(crt);   // stamped with their class now (alive() compares it later: reused memory reads dead)
           mq.t = t; mq.trt = trt; mq.crt = crt; mq.pref = function (s) { return pref(t, s); };
           wlog("title strip: starts " + (cw + fs * 0.8).toFixed(0) + " px in (codes up to " + cw.toFixed(0) + " px, font " + fs.toFixed(1) + ")");
           return true;
@@ -496,6 +499,37 @@
             } catch (e) {}
           }, "main");
         }, 40);
+        // 11-28 (owner): titles too long for the open list's rows shrink to fit (TMP auto-size, down to 50%: CC 022 / 026 / 041 the longest) - only our box's
+        // rows (a row's parents include "ffec-music-box"; checked once per row object), the closed box is left as it is
+        var ROWS = {}, rowLogs = 0;
+        try {
+          var CELLK = img.class("Command.OutGame.DropdownOptionCell"), LBLOFF = CELLK.field("_labelText").offset;
+          var ours1 = function (cp) {
+            var k = cp.toString(), cls = cp.readPointer().toString(), r = ROWS[k];
+            if (r && r.cls === cls) return r.ours;
+            var t = new I.Object(cp).method("get_transform").invoke(), hit = false;
+            for (var d = 0; d < 10 && t && !t.isNull(); d++) { if (nameOf(t) === "ffec-music-box") { hit = true; break; } t = t.method("get_parent").invoke(); }
+            ROWS[k] = { cls: cls, ours: hit, fit: false };
+            return hit;
+          };
+          HOOK.attach(CELLK.method("RefreshView").virtualAddress, {
+            onEnter: function (a) { this.c = a[0]; },
+            onLeave: function () {
+              try {
+                var cp = this.c; if (!cp || cp.isNull() || !ours1(cp)) return;
+                var r = ROWS[cp.toString()]; if (r.fit) return;
+                var lp = cp.add(LBLOFF).readPointer(); if (lp.isNull()) return;
+                var t = new I.Object(lp), fs = Number(t.method("get_fontSize").invoke());
+                try { var fmax = Number(t.method("get_fontSizeMax").invoke()); if (t.method("get_enableAutoSizing").invoke() && fmax > fs) fs = fmax; } catch (e) {}
+                t.method("set_enableWordWrapping").invoke(false);
+                t.method("set_fontSizeMax").invoke(fs); t.method("set_fontSizeMin").invoke(fs * 0.5);
+                t.method("set_enableAutoSizing").invoke(true);
+                r.fit = true;
+                if (rowLogs++ < 2) wlog("list rows: long titles shrink to fit (font " + fs.toFixed(1) + " down to " + (fs * 0.5).toFixed(1) + ")");
+              } catch (e) { if (rowLogs++ < 4) wlog("! list row: " + e); }
+            }
+          });
+        } catch (e) { wlog("! list rows: " + e); }
         var fill = function () {
           var LIST = I.corlib.class("System.Collections.Generic.List`1").inflate(DOM);
           var list = LIST.alloc(); list.method(".ctor", 0).invoke();
@@ -537,6 +571,7 @@
         var addBox = function (home) {
           if (box && alive(box)) return;
           box = null; setLabel = null; selLabel = null;
+          mq.t = null; mq.loop = 0;   // 11-28 (on-device): the strip belongs to the old box - after a scene change its memory held other objects
           if (!on) return;
           if (!loadTemplate()) { lastTry = 0; return; }        // still loading: the next tick looks again
           // icons first, one per tick (each LoadImage is a main-thread stall; 9 at once was ~0.5 s)
@@ -693,7 +728,7 @@
         catch (e) { wlog("! login hook: " + e + " - the box is prepared at Home"); }
         var keepHome = function (a) { homeP = new I.Object(a[0]); alive(homeP); };
         HOOK.attach(HOMEP.method("ScreenWillOpen").virtualAddress, { onEnter: keepHome });
-        HOOK.attach(HOMEP.method("OnOpenComplete").virtualAddress, { onEnter: keepHome });
+        HOOK.attach(HOMEP.method("SetEvent").virtualAddress, { onEnter: keepHome });   // iOS 11-28: OnOpenComplete is one instruction (b SetEvent) - too short to hook; the function it jumps to instead
         // 11-19 (tester: the box in the corner covered the new-account guide-mission bar's claim button; the box should
         // stay in the corner): the bar (GuideMissionPopupManager) is raised by "homemusicbarlift" (default 85) when it's
         // set up, while the box is on. Once per bar: its GameObject's name is marked.
@@ -762,7 +797,7 @@
           var la = ADDR.methods.filter(function (m) { return m.name === "LoadAssetAsync" && m.isGeneric && m.parameterCount === 1 && m.parameters[0].type.name === "System.Object"; })[0];
           addrLoad = la.inflate(core.class("UnityEngine.GameObject"));
         } catch (e) { wlog("! Addressables: " + e); }
-        wlog("ready (on=" + on + ", " + hooked + " BGM player methods, " + (ENTRIES.length - 4 - SETS.length) + " tracks)");
+        wlog("ready (on=" + on + ", " + hooked + " BGM player methods, " + (ENTRIES.length - 2 - SETS.length) + " tracks)");
       } catch (e) { wlog("NOT installed: " + (e.stack || e)); }
     });
   }

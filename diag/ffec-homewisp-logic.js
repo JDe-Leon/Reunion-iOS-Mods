@@ -103,7 +103,7 @@
         var homeP = null;
         var keepHome = function (a) { homeP = new I.Object(a[0]); alive(homeP); };
         HOOK.attach(HOMEP.method("ScreenWillOpen").virtualAddress, { onEnter: keepHome });
-        HOOK.attach(HOMEP.method("OnOpenComplete").virtualAddress, { onEnter: keepHome });
+        HOOK.attach(HOMEP.method("SetEvent").virtualAddress, { onEnter: keepHome });   // iOS 11-28: OnOpenComplete is one instruction (b SetEvent) - too short to hook; the function it jumps to instead
         var onTop = function () {
           if (!homeP || !alive(homeP)) return false;
           try {

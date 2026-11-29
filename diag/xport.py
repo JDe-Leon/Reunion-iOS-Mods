@@ -9,6 +9,7 @@ name up in the iOS dump (iOS RVA, ARM64 field offset) and prints the Android fri
   python3 -I diag/xport.py name 0xAEB450 [...]                  # PC RVA -> name -> iOS / Android
   python3 -I diag/xport.py find 'Class.Method' [...]            # name -> PC / iOS RVAs (substring match on class)
   python3 -I diag/xport.py fields Command.EntryPointSceneBehaviour   # field offsets PC vs iOS
+  python3 -I diag/xport.py check <mod.js> [...] [--draft out.js] # bridge-style mod: names / hooks / iOS traps report
 
 Dumps (Il2CppDumper output; regenerate after a game update, then delete the *.xport.pkl caches):
   PC : C:\\Ever Crisis\\pc-dump\\out\\{dump.cs,script.json}  (stock Il2CppDumper 6.7.46 misreads this build as
@@ -149,7 +150,7 @@ class Index:
                     continue
                 if rva is not None and s.rstrip().endswith('{ }'):
                     sg = parse_sig(s.rstrip()[:-3].strip())
-                    if sg and rva != -1:
+                    if sg:   # rva -1: a generic definition (no code of its own) - kept so `check` knows the name exists
                         nm, ret, params, st = sg
                         cur['methods'].append({'rva': rva, 'name': nm, 'ret': ret, 'params': params, 'static': st, 'slot': slot})
                     rva = None
@@ -160,7 +161,8 @@ class Index:
                     cur['fields'][m.group(3)] = (int(m.group(4), 16), m.group(2).strip(), 'static' in m.group(1).split())
         for full, c in self.classes.items():
             for mt in c['methods']:
-                self.at.setdefault(mt['rva'], []).append((full, mt, None))
+                if mt['rva'] >= 0:
+                    self.at.setdefault(mt['rva'], []).append((full, mt, None))
         sp = os.path.join(d, 'script.json')
         if os.path.exists(sp):
             # stream the Address/Name pairs (the file is ~300 MB; json.load would need GBs)
@@ -431,10 +433,19 @@ def port(pc, ios, path, draft=None):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ('port', 'name', 'find', 'fields'):
+    if len(argv) < 2 or argv[0] not in ('port', 'name', 'find', 'fields', 'check'):
         print(__doc__); return 2
     pc, ios = Index(PC_DIR, 'PC'), Index(IOS_DIR, 'iOS')
     cmd, args = argv[0], argv[1:]
+    if cmd == 'check':
+        sys.path.insert(0, HERE)
+        import xport_check
+        draft = None
+        if '--draft' in args:
+            i = args.index('--draft'); draft = args[i + 1]; del args[i:i + 2]
+        for p in args:
+            xport_check.check(pc, ios, p, draft if len(args) == 1 else None)
+        return 0
     if cmd == 'port':
         draft = None
         if '--draft' in args:
