@@ -14,11 +14,11 @@ COOP=1; BTEST=0
 for a in "${@:2}"; do case "$a" in nocoop) COOP=0;; coop) ;; bridge) ;; bridgetest) BTEST=1;; *) echo "unknown flag $a"; exit 1;; esac; done
 D=diag
 MODS=(ffec-mods-body ffec-modstab-logic ffec-bufftimers-logic ffec-atbeven-logic
-      ffec-maxdamage-logic ffec-scoredungeon-logic ffec-turbo-logic ffec-lbskip-logic ffec-misc-logic ffec-story-logic ffec-partyshare-logic ffec-homemusic-logic
+      ffec-maxdamage-logic ffec-scoredungeon-logic ffec-turbo-logic ffec-lbskip-logic ffec-misc-logic ffec-story-logic ffec-partyshare-logic
       ffec-hb-logic ffec-drawoutfit-logic ffec-fps-logic)
 [ $COOP = 0 ] || MODS+=(ffec-coop-logic ffec-coophost-logic ffec-coopfight-logic)
 # mods ported through the bridge: carried as text and run after the bridge is built (ffec-bridge-lazy.js, 11-26)
-LAZY=(ffec-gcskip-logic ffec-reunionpc-logic ffec-shopcols-logic ffec-swapspeed-logic)
+LAZY=(ffec-gcskip-logic ffec-reunionpc-logic ffec-shopcols-logic ffec-swapspeed-logic ffec-homemusic-logic ffec-homewisp-logic)
 [ $BTEST = 0 ] || LAZY+=(ffec-bridge-test-logic)
 {
   # 11-26: the one troubleshooting log (Documents/Reunion-log.txt) - first, so every later part logs into it
