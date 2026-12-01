@@ -129,7 +129,12 @@
     HOOK.attach(base.add(0x577DF0), { onEnter: function () { armed = true; } });                     // SystemOperator.LoginUserAsync
     HOOK.attach(base.add(0x2028f3c), { onEnter: function () { if (!armed) return; armed = false; if (ON.noticesnew) autoAt = Date.now(); } });   // HomeTopScreenPresenter.ShowAnnouncementAsync
     HOOK.attach(base.add(0x4d2eec), {                                                                // AnnouncementModal.Setup(bool,bool,long)
-      onEnter: function (a) { this.m = null; if (!autoAt || Date.now() - autoAt > 5000) { autoAt = 0; return; } autoAt = 0; this.m = a[0]; },
+      // 12-01 (owner: a new notice arrived; the window came back with an invisible list and no way to close it): with
+      // the game's own Home option off (ffec-reunionpc notices-home), Home opens this window only for a new notice, so
+      // hiding it is pointless - and the "no answer in 6 s" re-show left it broken. Hidden only when that option is on.
+      onEnter: function (a) { this.m = null; if (!autoAt || Date.now() - autoAt > 5000) { autoAt = 0; return; } autoAt = 0;
+        if (globalThis.__ffecNoticesGameOff) { wlog('notices', 'Home opened the notices window: a new notice (game option off) - left alone'); return; }
+        this.m = a[0]; },
       onLeave: function () {
         if (!this.m) return;
         cur = this.m;
@@ -148,6 +153,14 @@
       cur = null; dimUntil = Date.now() + 1000;
       wlog('notices', 'no new notices - window closed unseen');
       later(50, function () { try { var mi = miFor(m, 0x4864e70); if (!mi) throw new Error('no MethodInfo'); if (alive(m)) F.cancel(m, mi); } catch (e) { wlog('notices', '! close: ' + e); try { hide(m, true); } catch (e2) {} } });
+    } });
+    // 12-01 (owner: an empty notices window that would not close; the probe diag/ffec-noticesprobe.js found it): the
+    // window builds its list with AnnouncementScrollList.Setup(10) (AnnouncementModal.Setup: mov w1, #0xa) - 10 rows -
+    // and UpdateCells takes row i for every notice the server sends on the page. Our server sent 11 -> row 10 does not
+    // exist -> ArgumentOutOfRangeException -> the list never shows and the close button is never wired. Not a switch:
+    // 30 rows, so a longer page from the server can't lock the window again.
+    HOOK.attach(base.add(0x4cdc98), { onEnter: function (a) {                                         // AnnouncementScrollList.Setup(int maxCellCount)
+      var n = a[1].toInt32(); if (n > 0 && n < 30) { a[1] = ptr(30); wlog('notices', 'list rows ' + n + ' -> 30 (the server can send more than ' + n + ' notices a page)'); }
     } });
     wlog('notices', 'ready (on=' + ON.noticesnew + ')');
   })();

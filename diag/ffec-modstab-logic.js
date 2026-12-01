@@ -64,6 +64,10 @@
       desc: 'Every buff, debuff and status icon at once, 7 to a row, up to 3 rows.' },
     { grp: 'Battle', key: 'bufftimers', title: 'Battle HUD', sub: true, label: 'Buff/debuff countdown timers',
       desc: 'Countdown timers on buffs, debuffs and status icons for their last 9 seconds.' },
+    { grp: 'Battle', key: 'hudmirror', title: 'Battle HUD', sub: true, def: false, label: 'Mirrored battle HUD',
+      desc: 'Party panels on the right, menu and speed buttons on the left. Next fight.' },
+    { grp: 'Battle', key: 'hudstationary', title: 'Battle HUD', sub: true, def: false, label: 'Stationary HUD',
+      desc: 'The main character\'s Tuning and Limit buttons stay put. Next fight; off while the HUD is mirrored.' },
 
     { grp: 'Story', key: 'text', title: 'Scenes', label: 'Faster story text', def: false,
       desc: 'Story text types three times as fast.' },
@@ -79,6 +83,8 @@
       desc: 'Chapter names in the Story chapter list.' },
     { grp: 'Story', key: 'storyheading', title: 'Story Screen', sub: true, label: 'Title name as the Story heading', def: false,
       desc: "The Story screen's heading shows the title's name." },
+    { grp: 'Story', key: 'storysynopsis', title: 'Story Screen', sub: true, label: 'Chapter synopsis panel',
+      desc: 'A synopsis of the selected chapter in the bottom-left of the Story screens.' },
 
     { grp: 'Draws', key: 'introautotap', title: 'Draws', def: false, label: 'Auto-tap at standoff',
       desc: "The draw intro's standoff goes on by itself." },
@@ -123,6 +129,14 @@
       desc: 'Copy also gets the team\'s Reunion code (on the clipboard). Paste opens Paste/Import: Paste puts this device\'s copied team in the slot, Import brings in a team by its code.' },
     { grp: 'Menus', key: 'homemusic', title: 'Menu Behaviour', sub: true, label: 'Music Box on Home',
       desc: 'A drop-up box in the bottom-right corner of Home: pick the song for Home and the menus that share it (or silence it).' },
+    { grp: 'Menus', key: 'reuniontitle', title: 'Menu Behaviour', sub: true, label: 'Reunion signature on the title',
+      desc: 'The red Reunion signature on the title screen.' },
+    { grp: 'Menus', key: 'chocoboostall', title: 'Menu Behaviour', sub: true, label: 'Chocobo boosters on all chocobos',
+      desc: 'Chocoboosters go on every chocobo at once.' },
+    { grp: 'Menus', key: 'chococollectall', title: 'Menu Behaviour', sub: true, label: 'Chocobo items on one page',
+      desc: 'The chocobo farm\'s collect window shows every item on one page.' },
+    { grp: 'Menus', key: 'chocofarmbuttons', title: 'Menu Behaviour', sub: true, label: 'Chocobo farm Collect All / Expedite All',
+      desc: 'Collect All and Expedite All buttons on the chocobo farm.' },
     { grp: 'Menus', key: 'fps', kind: 'pips', st: FPS, title: 'Display', label: 'Frame Rate',
       desc: 'Frames per second' }
   ];

@@ -761,6 +761,7 @@
           try {
             var o = new I.Object(r), was = o.method('get_ShowAnnouncementInHomeTop', 0).invoke();
             if (was) { o.method('set_ShowAnnouncementInHomeTop', 1).invoke(false); o.method('SaveIfDirty', 0).invoke(); }
+            globalThis.__ffecNoticesGameOff = true;   // 12-01: ffec-misc-logic's hide-and-check stands down (see there)
             log('Home notices window: only for new notices (game option was ' + (was ? 'on, now off' : 'already off') + ')');
           } catch (e) { log('set failed: ' + e); }
         } });
