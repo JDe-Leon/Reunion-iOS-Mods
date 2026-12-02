@@ -11,6 +11,7 @@ mkdir -p "$OUT"
 echo "[*] SDK=$SDK  SRC=$SRCNAME  OUT=$OUTNAME"
 [ -d "$SDK" ] || { echo "SDK_MISSING"; exit 1; }
 clang -target arm64-apple-ios13.0 -isysroot "$SDK" -dynamiclib -O2 -fuse-ld=lld \
+  -fblocks -framework Foundation -lobjc \
   -Wl,-install_name,@executable_path/Frameworks/libffecmods.dylib \
   -Wl,-undefined,dynamic_lookup -miphoneos-version-min=13.0 \
   -o "$OUT/$OUTNAME" "$SRC"
