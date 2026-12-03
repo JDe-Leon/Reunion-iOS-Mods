@@ -5,6 +5,20 @@ PC/Reunion). This covers ONLY the A18 / iOS 26-27 **TXM** graft work layered on 
 `CLAUDE.md` + `README.md` + the prior handoff `docs/ff7ec-ios-resume-ipa-handoff.md` first.
 
 --------------------------------------------------------------------------------
+## 0a. Repo / branch policy — READ BEFORE COMMITTING
+This TXM work lives on branch **`ios27-txm`**, NOT on `main`.
+- **`main`** = the pristine iOS 17.6.1 iPad + Android + PC mod kit. It is the DEFAULT clone checkout, so
+  anyone grabbing the repo to work on iOS 17 / Android / PC gets working code untouched by TXM changes.
+- **`ios27-txm`** = this A18 / iOS 26-27 TXM graft line, layered on top of `main`.
+- **NEVER merge `ios27-txm` into `main`.** The two lines rewrite shared files differently
+  (`drop/ffec-mods.js`, `diag/ffec-prelude.js`, `diag/ffec_wrapper.c`, `Frameworks/ffec-loader.js`,
+  `assemble.sh`); the TXM versions are NOT validated for iOS 17 and would break it. Isolation is the point.
+- To move a single fix/new mod **between** the lines, cherry-pick it, don't merge:
+  `git checkout main && git cherry-pick <sha>` (or `ios27-txm` ← `main`). Resolve per-file; test on the
+  target platform before committing. Keeping both lines as branches (vs. a separate repo) is a deliberate
+  choice so fixes can cross-pick — confirmed with the user 2026-12-03.
+
+--------------------------------------------------------------------------------
 ## 0. One-paragraph state
 We ship mods on a **re-signed, gum-grafted** UnityFramework so no hook writes `__text` at runtime
 (A18/iOS26-27 "TXM" integrity kills any runtime code-page write at Home first-paint). The known-good
