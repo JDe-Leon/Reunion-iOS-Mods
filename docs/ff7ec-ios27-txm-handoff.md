@@ -153,14 +153,19 @@ logs/UDIDs; `.gitignore` is a whitelist.
      `{ret:'float', args:['pointer','pointer','int','pointer']}`.
    - `ffec-prelude.js` `ensureRec` builds a typed `NativeCallback`/`NativeFunction` from `natsig` when not
      passthrough (return-value shim is now type-aware); `swapReplace` uses `rec.sret/rec.sargs`.
-   - `retrySwap` now retries past the old ~18 s give-up (20 s @1 s then @3 s, ~10 min ceiling) so a LATE-opening
-     swap class (the shop opens minutes in) still installs. Only adds retries; early successes (menu) unchanged.
+   - `retrySwap` stays at the proven ~18 s bounded window. (14aff94 extended it to a ~10 min poll to catch a
+     late-opening shop class — that REGRESSED boot: polling s_TypeInfoTable / scanning vtables for minutes races
+     il2cpp class-init during title→Home and intermittently corrupts a mid-init vtable → infinite pre-title/Home
+     load. Reverted 12-03. On the iPad `ShopProductList` is live at mod load, so `GetCellSize` installs
+     immediately — `vtable-replace UF+0x1b3675c slot=18` in the stuck-boot log confirmed the natsig trampoline
+     itself is fine. If the A18 shop ever opens past the 18 s window, re-poke it from an explicit POST-HOME
+     trigger, never background boot-window polling.) `ensureRec`/`swapReplace`/`HOOK.attach|replace` swap
+     dispatch are now try/caught so a bad signature can't wedge a mod's load.
    Verified: graft set byte-identical to graft129 (graft129 IPA still valid, **no re-graft/reinstall** —
-   push the new bundle override only), bundle parses, 48/59 swaps now hook under TXM (was 47). **To test:** push
-   bundle, open a shop with `shopcols=5`; expect short rows that stack, log `vtable-replace … 0x1b3675c` (not SKIP)
-   and `GetCellSize(… ) H -> h`. If the log shows `class never initialized`, the shop opened past the retry
-   ceiling — raise it in `retrySwap`. Only 1 swap RVA was non-passthrough-but-expressible; the other 11 are
-   struct returns (still skip under TXM, run on iPad).
+   push the new bundle override only), bundle parses, 48/59 swaps hook under TXM (was 47). **To test:** push
+   bundle, boot should reach Home normally; open a shop with `shopcols=5`; expect short rows that stack, log
+   `vtable-replace … 0x1b3675c` (not SKIP) and `GetCellSize(… ) H -> h`. Only 1 swap RVA was
+   non-passthrough-but-expressible; the other 11 are struct returns (still skip under TXM, run on iPad).
 3. **First real A18 iPhone install/test** — confirm which device graft127/129 ran on; the whole TXM/cold_home
    apparatus is for A18 iOS26-27. iPad (iOS 17.6.1, M1) has no TXM cold-page check (grafts cold pages fine via
    `graft_targets_all.txt`), so an iPad pass does NOT validate A18.

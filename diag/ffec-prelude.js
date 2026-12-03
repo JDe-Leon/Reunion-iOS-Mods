@@ -226,20 +226,28 @@
     else return { bad: 'needs-typed-trampoline' };
     var m = ufMod(); if (!m) return { bad: 'no-UF' };
     var isVoid = (sret === 'void'), isPtr = (sret === 'pointer');
-    rec = SWAPREG[rva] = { cbs: [], repl: null, replFn: null, swapped: 0, slots: [], tries: 0, ok: false,
-                           declDone: false, subDone: false, idx: ent.idx, slot: ent.slot,
-                           nargs: sargs.length, sret: sret, sargs: sargs };
-    rec.orig = m.base.add(parseInt(rva, 16));
-    rec.origFn = new NativeFunction(rec.orig, sret, sargs);
-    rec.tramp = new NativeCallback(function () {
-      var a = [], i, n = rec.nargs; for (i = 0; i < n; i++) a.push(arguments[i]);
-      var cbs = rec.cbs, s;
-      for (i = 0; i < cbs.length; i++) { s = cbs[i]; if (s.on && s.cb && s.cb.onEnter) { s.ctx = {}; try { s.cb.onEnter.call(s.ctx, a); } catch (e) {} } }
-      var rv; try { rv = (rec.replFn || rec.origFn).apply(null, a); } catch (e) { rv = isPtr ? ptr(0) : 0; }
-      var out = rv, shim = { replace: function (v) { out = isPtr ? ptr(v) : v; }, toString: function () { try { return '' + rv; } catch (e) { return ''; } } };
-      for (i = 0; i < cbs.length; i++) { s = cbs[i]; if (s.on && s.cb && s.cb.onLeave) { try { s.cb.onLeave.call(s.ctx || (s.ctx = {}), shim); } catch (e) {} } }
-      return isVoid ? undefined : out;
-    }, sret, sargs);
+    // Build the native origFn + trampoline inside try/catch: a bad signature (a typed natsig the gadget's Frida
+    // rejects) must NEVER throw into the mod's load (that would half-install and could wedge the script). On
+    // failure drop the partial rec and report bad, so the swap just doesn't take (mod keeps running).
+    try {
+      rec = SWAPREG[rva] = { cbs: [], repl: null, replFn: null, swapped: 0, slots: [], tries: 0, ok: false,
+                             declDone: false, subDone: false, idx: ent.idx, slot: ent.slot,
+                             nargs: sargs.length, sret: sret, sargs: sargs };
+      rec.orig = m.base.add(parseInt(rva, 16));
+      rec.origFn = new NativeFunction(rec.orig, sret, sargs);
+      rec.tramp = new NativeCallback(function () {
+        var a = [], i, n = rec.nargs; for (i = 0; i < n; i++) a.push(arguments[i]);
+        var cbs = rec.cbs, s;
+        for (i = 0; i < cbs.length; i++) { s = cbs[i]; if (s.on && s.cb && s.cb.onEnter) { s.ctx = {}; try { s.cb.onEnter.call(s.ctx, a); } catch (e) {} } }
+        var rv; try { rv = (rec.replFn || rec.origFn).apply(null, a); } catch (e) { rv = isPtr ? ptr(0) : 0; }
+        var out = rv, shim = { replace: function (v) { out = isPtr ? ptr(v) : v; }, toString: function () { try { return '' + rv; } catch (e) { return ''; } } };
+        for (i = 0; i < cbs.length; i++) { s = cbs[i]; if (s.on && s.cb && s.cb.onLeave) { try { s.cb.onLeave.call(s.ctx || (s.ctx = {}), shim); } catch (e) {} } }
+        return isVoid ? undefined : out;
+      }, sret, sargs);
+    } catch (e) {
+      delete SWAPREG[rva];
+      return { bad: 'tramp-build:' + e };
+    }
     return rec;
   }
   // return the vtable slot indices of `kl` whose methodPointer == orig. A method that implements an interface
@@ -286,22 +294,22 @@
     }
     return added;
   }
-  // The declaring class may not be initialized at the mod's +5 s install (vtable[slot] != orig yet), and a
-  // screen can open MINUTES in (the shop -> ShopProductList, GetCellSize). So retry well past the first
-  // seconds: 20 s fast (1 s) then back off to every 3 s, up to a ~10 min ceiling, until the first class takes
-  // the swap (late subclasses inherit it). Only ever ADDS retries past the old 18 s give-up - an early success
-  // sets rec.ok and stops this, so proven early swaps (menu) are unaffected. TXM-clean: pokeSwap reads the
-  // type table and writes only vtable DATA slots, never __text.
+  // The declaring class may not be initialized at the mod's +5 s install (vtable[slot] != orig yet). Retry the
+  // single scan up to ~20 s, until the first class takes the swap; then stop (late subclasses inherit it).
+  // DO NOT extend this window: polling s_TypeInfoTable / scanning vtables for MINUTES races il2cpp class-init
+  // during the title->Home navigation and intermittently corrupts a mid-init vtable -> boot hang (regressed in
+  // 14aff94, reverted 12-03). A swap class that only goes live much later (the shop on some devices) must be
+  // re-poked by an explicit post-Home trigger, NOT by background boot-window polling.
   function retrySwap(rva, rec, op, mod, where) {
     if (rec.ok) return;
-    if (rec.tries >= 220) { tlog(op, mod, where, 'swap', 0, 'SKIP-swap-class-never-live'); say('! vtable-' + op + ' ' + where + ' (' + mod + ') class never initialized'); return; }
+    if (rec.tries >= 18) { tlog(op, mod, where, 'swap', 0, 'SKIP-swap-class-never-live'); say('! vtable-' + op + ' ' + where + ' (' + mod + ') class never initialized'); return; }
     rec.tries++;
     setTimeout(function () {
       try {
         if (pokeSwap(rec) > 0) { tlog(op, mod, where, 'swap', 1, 'VTABLE-' + op + '-late[slot=' + rec.slot + ' n=' + rec.swapped + ' try=' + rec.tries + ']'); say('vtable-' + op + ' (late) ' + where + ' (' + mod + ') slot=' + rec.slot + ' classes=' + rec.swapped); }
         else retrySwap(rva, rec, op, mod, where);
       } catch (e) { retrySwap(rva, rec, op, mod, where); }
-    }, rec.tries <= 20 ? 1000 : 3000);
+    }, 1000);
   }
   function swapAttach(rva, cb) {
     var rec = ensureRec(rva), mod = modOf(rva), where = 'UF+' + rva;
@@ -328,13 +336,13 @@
     // everything else goes through the guard + soft-detach. On the non-TXM iPad, TXM is false, so swap targets
     // take the normal Interceptor path (warm virtual method, attaches fine) - no behavior change there.
     attach:  function (t, c, d) {
-      if (TXM) { var rva = ufRva(t), ent = rva ? gmap(rva) : null; if (ent && ent.route === 'swap') return swapAttach(rva, c); }
+      if (TXM) { try { var rva = ufRva(t), ent = rva ? gmap(rva) : null; if (ent && ent.route === 'swap') return swapAttach(rva, c); } catch (e) { try { say('! HOOK.attach swap dispatch: ' + e); } catch (e2) {} return NOOP_ATTACH; } }
       return guard('attach', t)  ? txmAttach(t, c, d)  : NOOP_ATTACH;
     },
     // A swap-route replace becomes a vtable-slot replacement (the mod's NativeCallback becomes the slot's
     // body, composed with any attach cbs). Non-swap replace takes the normal Interceptor path / guard.
     replace: function (t, c, d) {
-      if (TXM) { var rva = ufRva(t), ent = rva ? gmap(rva) : null; if (ent && ent.route === 'swap') { swapReplace(rva, c); return; } }
+      if (TXM) { try { var rva = ufRva(t), ent = rva ? gmap(rva) : null; if (ent && ent.route === 'swap') { swapReplace(rva, c); return; } } catch (e) { try { say('! HOOK.replace swap dispatch: ' + e); } catch (e2) {} return; } }
       return guard('replace', t) ? doReplace(t, c, d) : undefined;
     },
     // Interceptor.revert / flush siblings so a mod reverts a replace through HOOK (standard Frida on PC/
