@@ -30,7 +30,31 @@ steppers (speed/turbo/swaptime) persist, pips still work, and mods function in a
 
 --------------------------------------------------------------------------------
 ## 1. IMMEDIATE next step (resume here)
+
+### 1a. Self-contained ship IPA (NEW 2026-12-03 — `FF7EC-ship-txm-final-unsigned.ipa`)
+Preferred build for a fresh tester (iPhone 16 Pro Max): **plug-and-play, zero USB overrides.**
+Built by `py.exe -3.11 -I -u diag/build_ship_txm_ipa.py` (graft129 set + current bundle). It differs from
+the old graft129 IPA only in being self-contained:
+- A **graft signature** (`diag/graft_sig.py` = first 16 hex of sha256 over the sorted graft RVA set, currently
+  `c3706765e97fe107`) is baked as `Frameworks/ffec-txm` and embedded as a leading `/*ffec-graftsig:…*/` comment
+  in every bundle (via `assemble.sh`).
+- In a TXM build the loader (`Frameworks/ffec-loader.js`) **prefers the baked .app bundle**. A Documents
+  testing copy or a `Library/ffec-upd` server update runs ONLY when its graftsig == the baked marker; a
+  mismatch is logged and ignored (and a bad server bundle is refused before it is stored). This kills the
+  "stale override mis-attaches → crash" trap in step 1 below — a fresh install just boots the baked mods.
+- To ship a bundle update later, rebuild it for THIS graft set (`./assemble.sh` stamps the matching sig) so
+  the loader accepts it; a bundle built against a different graft set is correctly rejected.
+- Verified at build time: all 128 targets grafted (+32 KB island), sampled targets show the ADRP x16 stub.
+- **Device confirmation on the A18 iPhone still pending** (§6 item 3) — the graft set is iPad-confirmed only.
+
+Also shipped in the current bundle (iPad-confirmed 2026-12-03): the **shop-cols typed trampoline** (GetCellSize
+is passthrough=False → needs a `natsig` typed trampoline, not a skip, under TXM; shopcols=5 now renders) and a
+**boot-hang revert** (retrySwap bounded back to an 18-try/~18 s window; ensureRec/swapReplace/HOOK dispatch
+hardened with try/catch). The minutes-long retry polling raced il2cpp class-init and hung before title.
+
+### 1b. Manual-override path (the old graft129 IPA, still valid)
 graft129 IPA is `FF7EC-ship-txm-graft129-unsigned.ipa` (supersedes graft127/128, which are stale — ignore).
+Use 1a instead for a fresh install; this path is for pushing a USB testing copy during development.
 
 1. User installs graft129 (do NOT launch yet, or the stale override crashes it — see §4).
 2. Push the matching bundle + clear log:
