@@ -9,8 +9,8 @@ PC/Reunion). This covers ONLY the A18 / iOS 26-27 **TXM** graft work layered on 
 We ship mods on a **re-signed, gum-grafted** UnityFramework so no hook writes `__text` at runtime
 (A18/iOS26-27 "TXM" integrity kills any runtime code-page write at Home first-paint). The known-good
 baseline is **graft126** (boots to Home, full Mods menu works — device-confirmed). This session added two
-fixes on top, shipped as **graft129** (installing on the user's device as of this writeup, bundle push +
-device confirmation still pending):
+fixes on top, shipped as **graft129 — DEVICE-CONFIRMED 2026-12-03**: toggles stick across category reopen,
+steppers (speed/turbo/swaptime) persist, pips still work, and mods function in a real battle:
 1. **Toggle switches now persist** — flip-save hook moved to the graftable inner `ToggleButton.SetState`.
 2. **Steppers now persist** — `NumericStepper.RefreshView` was wrongly cold_home-skipped; force-warmed.
 
@@ -125,7 +125,7 @@ logs/UDIDs; `.gitignore` is a whitelist.
 
 --------------------------------------------------------------------------------
 ## 6. Open work (priority order)
-1. **Confirm graft129 on device** — toggles + steppers persist across category reopen (see §1).
+1. ~~Confirm graft129 on device~~ — DONE 2026-12-03: toggles + steppers persist, mods work in a fight.
 2. **Shop-cols layout bug** (reported this session, NOT yet fixed): `shopcols=5` shows 5 columns but only
    **1 row** visible (must scroll) with heavy per-row padding. Log: `[shop-cols] ShopSingleProductCell row
    grown to 5 columns at setup (… height not known yet)`. The horizontal grow works; the vertical grid/row
