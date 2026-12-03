@@ -14,6 +14,11 @@ if python3 -c '' 2>/dev/null; then PY=python3
 elif command -v py.exe >/dev/null && py.exe -3 -c '' 2>/dev/null; then PY="py.exe -3"
 else echo "!! no working python3 / py.exe"; exit 1; fi
 OUT="${1:-drop/ffec-mods.js}"
+# graft signature of the shipping graft set (diag/subsets/graft_targets_ipa.txt). Embedded as a leading
+# /*ffec-graftsig:<sig>*/ comment so the TXM loader can confirm this bundle matches the installed grafted
+# binary before running it (mismatch = prelude mis-attaches -> crash). Empty if the list is absent (dev builds
+# before the first manifest); the baked .app bundle is trusted regardless, so only overrides/updates are gated.
+SIG=""; [ -f diag/subsets/graft_targets_ipa.txt ] && SIG=$($PY -I diag/graft_sig.py diag/subsets/graft_targets_ipa.txt 2>/dev/null || true)
 COOP=1; BTEST=0
 for a in "${@:2}"; do case "$a" in nocoop) COOP=0;; coop) ;; bridge) ;; bridgetest) BTEST=1;; *) echo "unknown flag $a"; exit 1;; esac; done
 D=diag
@@ -29,6 +34,8 @@ LAZY=(ffec-gcskip-logic ffec-reunionpc-logic ffec-shopcols-logic ffec-swapspeed-
 # with "modsoff": ["ffec-xxx-logic", ...] in ffec-features.json (globalThis.__ffecOff below)
 [ $BTEST = 0 ] || LAZY+=(ffec-bridge-test-logic)
 {
+  # graft signature first, in the first bytes, so the loader can read it without parsing the whole bundle
+  [ -n "${SIG:-}" ] && printf '/*ffec-graftsig:%s*/\n' "$SIG"
   # 11-26: the one troubleshooting log (Documents/Reunion-log.txt) - first, so every later part logs into it
   cat $D/ffec-log.js; echo
   cat $D/ffec-prelude.js; echo

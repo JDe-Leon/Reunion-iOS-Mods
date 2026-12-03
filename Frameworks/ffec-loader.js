@@ -70,9 +70,18 @@
   function trim(s) { return (s || '').replace(/^\s+|\s+$/g, ''); }
 
   // ---- pick the script
-  var override = GD ? GD + '/ffec-mods.js' : null, bundled = null, frozenMark = null;
-  try { var mp = Process.mainModule.path, fwd = mp.substring(0, mp.lastIndexOf('/')) + '/Frameworks'; bundled = fwd + '/ffec-bundled.js'; frozenMark = fwd + '/ffec-frozen'; }
+  var override = GD ? GD + '/ffec-mods.js' : null, bundled = null, frozenMark = null, txmMark = null;
+  try { var mp = Process.mainModule.path, fwd = mp.substring(0, mp.lastIndexOf('/')) + '/Frameworks'; bundled = fwd + '/ffec-bundled.js'; frozenMark = fwd + '/ffec-frozen'; txmMark = fwd + '/ffec-txm'; }
   catch (e) { log('mainModule.path err ' + e); }
+  // TXM / grafted shipping build: Frameworks/ffec-txm holds this build's graft signature (16 hex = sha256 of the
+  // grafted RVA set). A mods bundle carries the sig it targets as a leading /*ffec-graftsig:<sig>*/ comment. If
+  // they differ the bundle must NOT run on this binary - a mismatched graft set makes the prelude attach to the
+  // wrong island -> immediate crash (seen when a stale override didn't match the installed graft129). So in a TXM
+  // build the baked .app bundle (always matching) is PREFERRED over a Library/ffec-upd server copy, and a testing
+  // override or server copy is used ONLY when its sig matches. Non-TXM builds have no marker (txmSig null) and keep
+  // the original precedence untouched -> the shipping .ipa is self-contained / plug-and-play with zero USB setup.
+  var txmSig = txmMark ? trim(readText(txmMark)) : ''; if (!txmSig) txmSig = null;
+  function graftSigOf(s) { if (!s) return null; var m = /ffec-graftsig:([0-9a-f]{8,64})/.exec(s.substring(0, 400)); return m ? m[1] : null; }
   // "frozen" build (the vanilla handoff IPA): a baked Frameworks/ffec-frozen marker makes the loader NEVER run or fetch
   // a server update - not even one already cached in Library - so the server can't push mods that crash the game. The
   // Documents testing copy still wins (drop ffec/ffec-mods.js to run our own mods), and dropping an empty file at
@@ -81,7 +90,10 @@
 
   var TEST = !!globalThis.__ffecLoaderTest;            // PC test harness: only the updater, no script picked or run
   if (TEST) override = null;
-  if (override) { var s0 = readText(override); if (s0 && s0.length) { src = s0; from = override; ulog('using ffec/ffec-mods.js (testing copy)'); } }
+  if (override) { var s0 = readText(override); if (s0 && s0.length) {
+    if (txmSig && graftSigOf(s0) !== txmSig) ulog('testing copy graftsig ' + (graftSigOf(s0) || 'absent') + ' != build ' + txmSig + ', ignored (would mis-attach) - using baked bundle');
+    else { src = s0; from = override; ulog('using ffec/ffec-mods.js (testing copy)'); }
+  } }
   if (!src && UPD && !TEST && !frozen) {
     var want = trim(readText(USHA)), have = want ? readText(UF) : null;
     if (want && have) {
@@ -91,6 +103,7 @@
       // 11-19: an update has to be an iOS script (they all run against UnityFramework; Android's never name it) - an
       // on-device updater test once fetched the Android one (manifest "android" key)
       else if (have.indexOf('UnityFramework') < 0) { ulog('update ' + short + ' is not an iOS script, dropped'); rm(UF); rm(USHA); }
+      else if (txmSig && graftSigOf(have) !== txmSig) ulog('update ' + short + ' graftsig ' + (graftSigOf(have) || 'absent') + ' != this grafted build, ignored (baked bundle used)');
       else {
         var boots = parseInt(readText(UBOOTS), 10) || 0;
         if (boots >= MAX_BAD_BOOTS) {
@@ -165,6 +178,7 @@
           try {
             if (err2 || st2 !== 200) return ulog('update check: script ' + (err2 || 'HTTP ' + st2));
             if (sha256(ab2) !== w) return ulog('update: download does not match the manifest, ignored');
+            if (!opt.key && txmSig && graftSigOf(text(ab2.slice(0, 400))) !== txmSig) return ulog('update ' + short + ' is not graft-compatible with this TXM build, not stored');
             var tmp = uf + '.tmp', f = new File(tmp, 'wb'); f.write(ab2); f.close();
             if (renameF(Memory.allocUtf8String(tmp), Memory.allocUtf8String(uf)) !== 0) return ulog('update: could not place the download');
             writeText(usha, w); if (!opt.key) writeText(UBOOTS, '0');

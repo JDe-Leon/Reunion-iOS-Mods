@@ -1,3 +1,4 @@
+/*ffec-graftsig:c3706765e97fe107*/
 /* ONE log for troubleshooting (11-26): Documents/Reunion-log.txt, in the Files app under FF7EC (the SHIP IPA turns file
  * sharing on), so a player can send it over without a PC. It gets, per launch:
  *   - a header: date, device model, iOS, app version, which script ran, the saved mod settings
