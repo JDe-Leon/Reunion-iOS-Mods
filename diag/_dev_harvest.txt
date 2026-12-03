@@ -1,0 +1,292 @@
+--- launch 1796289775827 txm=1 ---
++0.0s attach ? UF+0x11048c8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++5.0s attach ffec-modstab-logic UF+0x1705434 route=graft grafted=1
++5.0s attach ffec-modstab-logic UF+0x170612c route=graft grafted=1
++5.0s replace ffec-modstab-logic UF+0x170140c route=graft grafted=1
++5.0s attach ffec-modstab-logic,ffec-navdiag-logic UF+0x1705dec route=graft grafted=1
++5.0s attach ffec-modstab-logic UF+0x170c26c route=graft grafted=1
++5.0s attach ffec-modstab-logic UF+0x1701d10 route=graft grafted=1
++5.0s attach ffec-modstab-logic UF+0x7b3b84 route=graft grafted=1
++5.0s attach ffec-modstab-logic UF+0x8edbd0 route=graft grafted=1
++5.0s attach ffec-modstab-logic UF+0x1705c44 route=graft grafted=1
++5.0s attach ffec-modstab-logic,ffec-navdiag-logic UF+0x1704e1c route=swap grafted=0 SKIP-swap-needs-typed-trampoline
++5.0s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.0s attach ffec-menu-build-logic,ffec-modstab-logic UF+0x8f63e4 route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s replace ffec-modstab-logic,ffec-navdiag-logic,ffec-story-logic UF+0x8f27fc route=swap grafted=1 VTABLE-replace[slot=41 n=2]
++5.1s attach ffec-modstab-logic UF+0x1588c08 route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-bufftimers-logic UF+0xfb3404 route=graft grafted=1
++5.1s attach ffec-bufftimers-logic UF+0xfaefdc route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-atbeven-logic UF+0xf9e358 route=graft grafted=1
++5.1s attach ffec-atbeven-logic UF+0xf9e5ec route=graft grafted=1
++5.1s attach ffec-atbeven-logic UF+0xf9e5c4 route=graft grafted=1
++5.1s attach ffec-atbeven-logic UF+0xf9fb34 route=graft grafted=1
++5.1s attach ffec-atbeven-logic UF+0xf9f598 route=graft grafted=1
++5.1s attach ffec-atbeven-logic UF+0xf9ec08 route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-maxdamage-logic UF+0x1dd2bd8 route=graft grafted=1
++5.1s replace ffec-maxdamage-logic UF+0x1db783c route=graft grafted=1
++5.1s attach ffec-coopfight-logic,ffec-maxdamage-logic,ffec-turbo-logic UF+0xf0a58c route=graft grafted=1
++5.1s attach ffec-maxdamage-logic UF+0xe70604 route=graft grafted=1
++5.1s attach ffec-scoredungeon-logic UF+0xc36548 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-scoredungeon-logic UF+0xab9a98 route=swap grafted=0 SKIP-swap-needs-typed-trampoline
++5.1s attach ffec-scoredungeon-logic UF+0x9397e8 route=graft grafted=1
++5.1s replace ffec-scoredungeon-logic UF+0xac7738 route=swap grafted=0 SKIP-swap-needs-typed-trampoline
++5.1s FIRE ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-coopfight-logic,ffec-maxdamage-logic,ffec-turbo-logic UF+0xf0a58c route=graft grafted=1
++5.1s attach ffec-coopfight-logic,ffec-turbo-logic UF+0xf139f8 route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb548 route=graft grafted=1
++5.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb6bc route=graft grafted=1
++5.1s attach ffec-lbskip-logic UF+0xf52244 route=graft grafted=1
++5.1s attach ffec-lbskip-logic UF+0xf50b08 route=graft grafted=1
++5.1s attach ffec-lbskip-logic UF+0x1510440 route=graft grafted=1
++5.1s attach ffec-lbskip-logic UF+0x1510750 route=graft grafted=1
++5.1s attach ffec-lbskip-logic UF+0xd65318 route=graft grafted=1
++5.1s attach ffec-coopfight-logic,ffec-lbskip-logic UF+0xfbb9ec route=graft grafted=1
++5.1s replace ffec-coopfight-logic,ffec-lbskip-logic UF+0xf137c8 route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-misc-logic UF+0x2292b4 route=graft grafted=1
++5.1s attach ffec-misc-logic UF+0x228fd0 route=graft grafted=1
++5.1s attach ffec-misc-logic UF+0x577df0 route=graft grafted=0 SKIP-cold_home-under-txm
++5.1s attach ffec-misc-logic UF+0x2028f3c route=graft grafted=0 SKIP-cold_home-under-txm
++5.1s attach ffec-misc-logic UF+0x4d2eec route=graft grafted=0 SKIP-cold_home-under-txm
++5.1s attach ffec-misc-logic UF+0x4d3b3c route=swap grafted=0 SKIP-swap-needs-typed-trampoline
++5.1s attach ffec-misc-logic UF+0x4d42ac route=graft grafted=0 SKIP-cold_home-under-txm
++5.1s attach ffec-misc-logic UF+0x4cdc98 route=graft grafted=0 SKIP-cold_home-under-txm
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xf7fedc route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xf7fdb0 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xf7ff7c route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xb4fee0 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xbf04c8 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xbf0474 route=graft grafted=1
++5.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb548 route=graft grafted=1
++5.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb6bc route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xf3bf48 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xf2d724 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xf3da98 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xad4018 route=swap grafted=0 SKIP-swap-needs-typed-trampoline
++5.1s attach ffec-story-logic UF+0xac3fac route=swap grafted=0 SKIP-swap-needs-typed-trampoline
++5.1s attach ffec-story-logic UF+0xab5e14 route=swap grafted=0 SKIP-swap-needs-typed-trampoline
++5.1s attach ffec-story-logic UF+0x7a16c8 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x7a179c route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x7a1864 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x7a193c route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x7a19d8 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xbb7dc4 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0xb4a900 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x1704f9c route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x19017c0 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x1477844 route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x14783ec route=graft grafted=1
++5.1s attach ffec-story-logic UF+0x147871c route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-partyshare-logic UF+0x1d1b594 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-partyshare-logic UF+0x49f41f4 route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-partyshare-logic UF+0x49f2d40 route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-partyshare-logic UF+0x23a8008 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++5.1s replace ffec-partyshare-logic UF+0x49f4ad8 route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-partyshare-logic UF+0x1c5ca88 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-partyshare-logic UF+0x49f4f6c route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-drawoutfit-logic,ffec-drawprobe-logic,ffec-speedprobe-logic UF+0x3191f84 route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-drawoutfit-logic UF+0x70120f0 route=graft grafted=1
++5.1s attach ffec-drawoutfit-logic,ffec-drawprobe-logic UF+0x7012200 route=graft grafted=1
++5.1s attach ffec-drawoutfit-logic,ffec-drawprobe-logic UF+0x70129fc route=graft grafted=1
++5.1s attach ffec-drawoutfit-logic UF+0x266010 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-drawoutfit-logic,ffec-drawprobe-logic UF+0x265e64 route=graft grafted=1
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-coop-logic,ffec-coopprobe-logic UF+0xe7871c route=graft grafted=1
++5.1s attach ffec-coop-logic UF+0x86daedc route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-coop-logic UF+0x86db310 route=skip grafted=0 SKIP-ungrafted-under-txm
++5.1s attach ffec-atbeven-logic,ffec-bufftimers-logic,ffec-coophost-logic,ffec-drawoutfit-logic,ffec-hb-logic,ffec-lbskip-logic,ffec-misc-logic,ffec-modstab-logic,ffec-navdiag-logic,ffec-partyshare-logic,ffec-speedprobe-logic,ffec-story-logic UF+0x7149f60 route=graft grafted=1
++5.1s attach ffec-coopfight-logic,ffec-maxdamage-logic,ffec-turbo-logic UF+0xf0a58c route=graft grafted=1
++5.1s attach ffec-coopfight-logic UF+0xf0ad74 route=graft grafted=1
++5.1s attach ffec-coopfight-logic UF+0xd3f1c0 route=graft grafted=1
++5.2s attach ffec-coopfight-logic,ffec-coopprobe2-logic UF+0xe9a2b8 route=swap grafted=1 VTABLE-swap[slot=7 n=1]
++5.2s attach ffec-coopfight-logic UF+0xf166d0 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xdd1844 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xd256e4 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xe7bdf4 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0x103f878 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0x103f81c route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xe6cbec route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0x707184 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0x7072ec route=graft grafted=1
++5.2s attach ffec-coopfight-logic,ffec-lbskip-logic UF+0xfbb4f8 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xe75d40 route=graft grafted=1
++5.2s attach ffec-coopfight-logic,ffec-lbskip-logic UF+0xfbb4e8 route=graft grafted=1
++5.2s attach ffec-coopfight-logic,ffec-lbskip-logic UF+0xfbb9ec route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xd3f1c0 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xd256e4 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xd25914 route=graft grafted=1
++5.2s attach ffec-coopfight-logic UF+0xd25a10 route=graft grafted=1
++5.2s attach ffec-coopfight-logic,ffec-turbo-logic UF+0xf139f8 route=graft grafted=1
++5.2s FIRE ffec-lbskip-logic UF+0x1510440 route=graft grafted=1
++6.6s FIRE ffec-drawoutfit-logic,ffec-drawprobe-logic UF+0x70129fc route=graft grafted=1
++8.2s attach ffec-coopfight-logic,ffec-maxdamage-logic UF+0x10d9410 route=swap grafted=0 SKIP-swap-class-never-live
++8.2s attach ffec-coopfight-logic,ffec-maxdamage-logic UF+0x10d9410 route=swap grafted=0 SKIP-swap-class-never-live
++9.1s attach ffec-coopfight-logic,ffec-maxdamage-logic UF+0x10d9410 route=swap grafted=0 SKIP-swap-class-never-live
++9.1s attach ffec-coopfight-logic,ffec-maxdamage-logic UF+0x10d9410 route=swap grafted=0 SKIP-swap-class-never-live
++9.2s attach ffec-coopfight-logic,ffec-maxdamage-logic UF+0x10d9410 route=swap grafted=0 SKIP-swap-class-never-live
++10.0s attach ffec-quietstart-logic UF+0x705f778 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s replace ffec-quietstart-logic UF+0x757a324 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1741a04 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s replace ffec-quietstart-logic UF+0x1fc7b88 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x13c3ec0 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1374bac route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x195ea04 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x40024e8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1a8a32c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x66d434 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x2b791a4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x49f192c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1cf0590 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0xd63e2c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s replace ffec-quietstart-logic UF+0xe65ebc route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-reunionpc-logic UF+0x1b15a14 route=graft grafted=1
++10.0s attach ffec-modstab-logic UF+0x7b31e4 route=graft grafted=1
++10.0s attach ffec-quietstart-logic UF+0x13c8dd8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1b58260 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1b596e8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x321044 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x15d4edc route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x83d158 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1b35e54 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1b24bb4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1b2537c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1b24c10 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.0s attach ffec-quietstart-logic UF+0x1b25a64 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.1s attach ffec-modstab-logic UF+0x1588e40 route=swap grafted=1 VTABLE-swap[slot=34 n=1]
++10.1s attach ffec-quietstart-logic UF+0x13c8dd8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.1s replace ffec-quietstart-logic UF+0x10ee838 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.1s attach ffec-quietstart-logic UF+0x2d58fc route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.1s attach ffec-quietstart-logic UF+0x2d5ab4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb548 route=graft grafted=1
++10.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb6bc route=graft grafted=1
++10.1s attach ffec-reunionpc-logic UF+0x1edff30 route=graft grafted=1
++10.1s attach ffec-reunionpc-logic UF+0x1ee0140 route=graft grafted=1
++10.1s attach ffec-coopfight-logic,ffec-maxdamage-logic,ffec-turbo-logic UF+0xf0a58c route=graft grafted=1
++10.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb548 route=graft grafted=1
++10.1s attach ffec-lbskip-logic,ffec-story-logic UF+0xfbb6bc route=graft grafted=1
++10.1s attach ffec-lbskip-logic UF+0xd65318 route=graft grafted=1
++10.1s attach ffec-lbskip-logic UF+0xd340b0 route=swap grafted=1 VTABLE-swap[slot=19 n=1]
++10.1s attach ffec-quietstart-logic UF+0xd65894 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.1s attach ffec-coopfight-logic,ffec-lbskip-logic UF+0xfbb4e8 route=graft grafted=1
++10.1s attach ffec-lbskip-logic UF+0xfbb86c route=graft grafted=1
++10.1s attach ffec-quietstart-logic UF+0xf15944 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.2s attach ffec-modstab-logic UF+0x1589980 route=swap grafted=1 VTABLE-attach-late[slot=37 n=1 try=5]
++10.2s attach ffec-quietstart-logic UF+0x705f54 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.2s attach ffec-modstab-logic UF+0x158a1b0 route=swap grafted=1 VTABLE-attach-late[slot=8 n=1 try=5]
++10.2s replace ffec-quietstart-logic UF+0x20656b4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.2s attach ffec-quietstart-logic UF+0x2d58fc route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.2s attach ffec-quietstart-logic UF+0x2d5ab4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-lbskip-logic UF+0xd64eb4 route=swap grafted=1 VTABLE-attach-late[slot=24 n=1 try=5]
++10.3s attach ffec-quietstart-logic UF+0x71d838 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-quietstart-logic UF+0x71d6ec route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-lbskip-logic UF+0xd65e24 route=swap grafted=1 VTABLE-attach-late[slot=22 n=1 try=5]
++10.3s attach ffec-quietstart-logic UF+0xa11318 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-quietstart-logic UF+0xa1d388 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-quietstart-logic UF+0xa1d3c8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-quietstart-logic UF+0xa1d43c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-quietstart-logic UF+0x2d58fc route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.3s attach ffec-quietstart-logic UF+0x2d5ab4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.4s attach ffec-lbskip-logic UF+0xd37aac route=swap grafted=1 VTABLE-attach-late[slot=24 n=1 try=5]
++10.4s attach ffec-drawoutfit-logic,ffec-drawprobe-logic UF+0x265e64 route=graft grafted=1
++10.4s attach ffec-reunionpc-logic UF+0x71ea40 route=skip grafted=0 SKIP-ungrafted-under-txm
++10.4s attach ffec-lbskip-logic UF+0xd37dcc route=swap grafted=1 VTABLE-attach-late[slot=22 n=1 try=5]
++10.4s attach ffec-drawoutfit-logic,ffec-drawprobe-logic UF+0x2d5744 route=swap grafted=1 VTABLE-attach-late[slot=6 n=1 try=5]
++10.4s attach ffec-quietstart-logic UF+0x71e96c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.4s attach ffec-quietstart-logic UF+0x71ecd8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.4s attach ffec-reunionpc-logic UF+0x71e15c route=skip grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-misc-logic UF+0x22924c route=swap grafted=1 VTABLE-swap[slot=8 n=1]
++10.5s attach ffec-misc-logic UF+0x228fd0 route=graft grafted=1
++10.5s attach ffec-quietstart-logic UF+0x1b37af8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s replace ffec-quietstart-logic UF+0x1b3675c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1b32e54 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1b32e0c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1b32c54 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1b3cd1c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1b3ccd4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1b3cb1c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x220674 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0xd3df88 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0xe7279c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150d1c8 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150d5a4 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150d734 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150d774 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150dbd8 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150dd44 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150df48 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150e110 route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-homemusic-logic UF+0x150d42c route=graft grafted=0 SKIP-cold_home-under-txm
++10.5s attach ffec-story-logic UF+0x1477844 route=graft grafted=1
++10.5s attach ffec-quietstart-logic UF+0x1477598 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1374bac route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x20276b8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x2027740 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1757aec route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x1478ab4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x20276b8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.5s attach ffec-quietstart-logic UF+0x2027740 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.6s attach ffec-navdiag-logic UF+0x7149584 route=swap grafted=1 VTABLE-swap[slot=41 n=1]
++10.6s attach ffec-quietstart-logic UF+0xa0cec4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.6s attach ffec-quietstart-logic UF+0xa0d33c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.6s attach ffec-quietstart-logic UF+0xa0da98 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.6s attach ffec-quietstart-logic UF+0xa0d4cc route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.6s attach ffec-quietstart-logic UF+0x709ce58 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.6s attach ffec-story-logic UF+0x18fe538 route=swap grafted=1 VTABLE-swap[slot=5 n=1]
++10.6s attach ffec-quietstart-logic UF+0x18fe418 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x728d764 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3d5b6c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3e8aa8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x147acdc route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x147ab4c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-modstab-logic UF+0x7b31e4 route=graft grafted=1
++10.7s attach ffec-quietstart-logic UF+0x7b3d1c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3e97d4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3e9348 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x367634 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3672a8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x8f29f4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3e9ca0 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3a64a8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3aa590 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3aa08c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3aa268 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3aa3f8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0xb9b324 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0xb9d9b8 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x3a5cc0 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x1a8735c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x1a8cd8c route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0x8da040 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0xf585a4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++10.7s attach ffec-quietstart-logic UF+0xf585a4 route=unlisted grafted=0 SKIP-ungrafted-under-txm
++11.4s attach ffec-story-logic UF+0x18fda78 route=swap grafted=1 VTABLE-attach-late[slot=52 n=1 try=6]
++11.5s attach ffec-story-logic UF+0x18fe5f8 route=swap grafted=1 VTABLE-attach-late[slot=7 n=1 try=6]
++11.5s attach ffec-story-logic UF+0x18fd5e4 route=swap grafted=1 VTABLE-attach-late[slot=37 n=1 try=6]
++23.0s attach ffec-modstab-logic,ffec-navdiag-logic UF+0x1704c14 route=swap grafted=0 SKIP-swap-class-never-live
++23.2s attach ffec-maxdamage-logic UF+0x2bf16f0 route=swap grafted=0 SKIP-swap-class-never-live
++23.2s attach ffec-maxdamage-logic UF+0x2bf1668 route=swap grafted=0 SKIP-swap-class-never-live
++23.4s attach ffec-lbskip-logic UF+0xde5c5c route=swap grafted=0 SKIP-swap-class-never-live
++23.5s attach ffec-coophost-logic,ffec-coopprobe-logic UF+0xe9929c route=swap grafted=0 SKIP-swap-class-never-live
++23.5s attach ffec-coopfight-logic,ffec-coopprobe2-logic UF+0xe990fc route=swap grafted=0 SKIP-swap-class-never-live
++23.5s attach ffec-coopfight-logic UF+0xf59ec8 route=swap grafted=0 SKIP-swap-class-never-live
++23.5s attach ffec-coopfight-logic UF+0xd690f4 route=swap grafted=0 SKIP-swap-class-never-live
++23.5s attach ffec-coopfight-logic UF+0xc666b0 route=swap grafted=0 SKIP-swap-class-never-live
++23.5s attach ffec-coopfight-logic UF+0xc8fe18 route=swap grafted=0 SKIP-swap-class-never-live
++26.7s FIRE ffec-drawoutfit-logic UF+0x70120f0 route=graft grafted=1
++35.1s attach ffec-fps-logic UF+0x7017f30 route=graft grafted=0 SKIP-cold_home-under-txm
++39.4s FIRE ffec-modstab-logic UF+0x8edbd0 route=graft grafted=1
++47.6s FIRE ffec-modstab-logic UF+0x1588c08 route=graft grafted=1
++51.4s FIRE ffec-story-logic UF+0x1704f9c route=graft grafted=1
++51.4s FIRE ffec-modstab-logic UF+0x1705434 route=graft grafted=1
++51.4s FIRE ffec-modstab-logic UF+0x1705c44 route=graft grafted=1
++51.4s FIRE ffec-modstab-logic UF+0x1701d10 route=graft grafted=1
++51.4s FIRE ffec-modstab-logic UF+0x7b3b84 route=graft grafted=1

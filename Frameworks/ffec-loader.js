@@ -70,14 +70,19 @@
   function trim(s) { return (s || '').replace(/^\s+|\s+$/g, ''); }
 
   // ---- pick the script
-  var override = GD ? GD + '/ffec-mods.js' : null, bundled = null;
-  try { var mp = Process.mainModule.path; bundled = mp.substring(0, mp.lastIndexOf('/')) + '/Frameworks/ffec-bundled.js'; }
+  var override = GD ? GD + '/ffec-mods.js' : null, bundled = null, frozenMark = null;
+  try { var mp = Process.mainModule.path, fwd = mp.substring(0, mp.lastIndexOf('/')) + '/Frameworks'; bundled = fwd + '/ffec-bundled.js'; frozenMark = fwd + '/ffec-frozen'; }
   catch (e) { log('mainModule.path err ' + e); }
+  // "frozen" build (the vanilla handoff IPA): a baked Frameworks/ffec-frozen marker makes the loader NEVER run or fetch
+  // a server update - not even one already cached in Library - so the server can't push mods that crash the game. The
+  // Documents testing copy still wins (drop ffec/ffec-mods.js to run our own mods), and dropping an empty file at
+  // Documents/ffec/allow-update turns the server back on with no rebuild. A normal build has no marker (frozen=false).
+  var frozen = !!(frozenMark && readText(frozenMark) !== null) && !(GD && readText(GD + '/allow-update') !== null);
 
   var TEST = !!globalThis.__ffecLoaderTest;            // PC test harness: only the updater, no script picked or run
   if (TEST) override = null;
   if (override) { var s0 = readText(override); if (s0 && s0.length) { src = s0; from = override; ulog('using ffec/ffec-mods.js (testing copy)'); } }
-  if (!src && UPD && !TEST) {
+  if (!src && UPD && !TEST && !frozen) {
     var want = trim(readText(USHA)), have = want ? readText(UF) : null;
     if (want && have) {
       var short = want.substr(0, 12);
@@ -171,7 +176,8 @@
   }
   globalThis.__ffecUpdateCheck = checkUpdate;
   if (TEST) return log('test mode: updater only');
-  if (GD && readText(GD + '/no-update') !== null) ulog('update check off (ffec/no-update)');
+  if (frozen) ulog('update check off (frozen vanilla build; drop Documents/ffec/allow-update to re-enable the server)');
+  else if (GD && readText(GD + '/no-update') !== null) ulog('update check off (ffec/no-update)');
   else if (HOME) setTimeout(function () { try { checkUpdate(); } catch (e) { ulog('update check: ' + e); } }, CHECK_AFTER_MS);
 
   if (!src) { log('NO SCRIPT found (override=' + override + ' update=' + UF + ' bundled=' + bundled + ')'); flushDirect('no mods'); return; }

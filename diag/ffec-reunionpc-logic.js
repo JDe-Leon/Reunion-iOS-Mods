@@ -194,7 +194,7 @@
         var ctlType = I.domain.assembly('UnityEngine.UI').image.class('UnityEngine.UI.ILayoutController').type.object;
         var noop = new NativeCallback(function () {}, 'void', ['pointer', 'pointer']);
         var gated = false, gatedAt = 0, fails = 0, logs = 0;
-        function gate(g) { if (g === gated) return; if (g) Interceptor.replace(MK, noop); else Interceptor.revert(MK); Interceptor.flush(); gated = g; gatedAt = Date.now(); }
+        function gate(g) { if (g === gated) return; if (g) HOOK.replace(MK, noop); else HOOK.revert(MK); HOOK.flush(); gated = g; gatedAt = Date.now(); }
         setInterval(function () { if (gated && Date.now() - gatedAt > 250) { try { gate(false); log('safety: layout calls restored after a switch that never returned'); } catch (e) {} } }, 100);
         HOOK.attach(sw.virtualAddress, {
           onEnter: function (a) {
@@ -997,7 +997,7 @@
         patched = now0 === JUMP;
         function applySkipAll() {
           var want = !!on('drawskipall'); if (want === patched) return;
-          Memory.patchCode(SITE, 4, function (c) { c.writeU32(want ? JUMP : ORIG); });
+          HOOK.patchCode(SITE, 4, function (c) { c.writeU32(want ? JUMP : ORIG); });
           patched = want; log('drawskipall: ' + (want ? "on - the draw's skip button skips new weapons too" : 'off - new weapons play again'));
         }
         applySkipAll(); setInterval(applySkipAll, 1000);

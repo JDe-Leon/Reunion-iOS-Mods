@@ -1,0 +1,6881 @@
+{
+ "meta": {
+  "generated": "2026-12-03T06:32:39",
+  "note": "build-time hook classifier; route graft=gum-graft prologue, swap=vtable/MethodInfo swap, skip=runtime guard logs+skips under TXM",
+  "rva_count": 268,
+  "mod_count": 47,
+  "route_counts": {
+   "graft": 153,
+   "skip": 56,
+   "swap": 59
+  },
+  "category_counts": {
+   "DIRECT": 165,
+   "UNRESOLVED": 44,
+   "VTABLE": 51,
+   "DEVIRT?": 8
+  },
+  "delay_ms_threshold": 8000
+ },
+ "colliders": {
+  "ffec-fps-logic": {
+   "graft": [
+    "0x7017f30"
+   ],
+   "swap": []
+  },
+  "ffec-homemusic-logic": {
+   "graft": [
+    "0x1374bac",
+    "0x1477598",
+    "0x1478ab4",
+    "0x150d1c8",
+    "0x150d42c",
+    "0x150d5a4",
+    "0x150d734",
+    "0x150d774",
+    "0x150dbd8",
+    "0x150dd44",
+    "0x150df48",
+    "0x150e110",
+    "0x1757aec",
+    "0x2027740",
+    "0x705f778",
+    "0x728d764"
+   ],
+   "swap": [
+    "0x20276b8"
+   ]
+  },
+  "ffec-homewisp-logic": {
+   "graft": [
+    "0x2027740"
+   ],
+   "swap": [
+    "0x20276b8"
+   ]
+  }
+ },
+ "rvas": {
+  "0x103f81c": {
+   "rva": "0x103f81c",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleResultModalBaseView :: SetEnabledPlayAgainButton",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x103f878": {
+   "rva": "0x103f878",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleResultModalBaseView :: SetActivePlayAgainButton",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+8 b #0x1d434d8",
+   "delayed_mods": []
+  },
+  "0x10d9410": {
+   "rva": "0x10d9410",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-maxdamage-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 12,
+   "method": "Command.Battle.BattleSceneBehaviour :: OnBeginExecute",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 16105,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x10ee838": {
+   "rva": "0x10ee838",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "replace"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CommandIronSourceManager :: Initialize",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x11048c8": {
+   "rva": "0x11048c8",
+   "mods": [
+    "ffec-early-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "AssetManager.AssetBundleAssetProvider :: .ctor",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1374bac": {
+   "rva": "0x1374bac",
+   "mods": [
+    "ffec-homemusic-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Save.MultiAreaBattleNewArrivalSaveUpdater :: UpdateIsNewParameter",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x13c3ec0": {
+   "rva": "0x13c3ec0",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Save.NewArrivalSaveParameter :: RemoveIsNew",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x13c8dd8": {
+   "rva": "0x13c8dd8",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Save.OutGameSaveParameter :: GetOrCreate",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1477598": {
+   "rva": "0x1477598",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.DropdownOptionCell :: RefreshView",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x1477844": {
+   "rva": "0x1477844",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.DropdownPresenter :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x14783ec": {
+   "rva": "0x14783ec",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.DropdownPresenter :: OpenOption",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x147871c": {
+   "rva": "0x147871c",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.DropdownPresenter :: RefreshOption",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0x1478728",
+   "delayed_mods": []
+  },
+  "0x1478ab4": {
+   "rva": "0x1478ab4",
+   "mods": [
+    "ffec-homemusic-logic",
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.DropdownPresenter :: <SetupEvent>b__44_3",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x147ab4c": {
+   "rva": "0x147ab4c",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.ItemCountSelectCell :: SetupAsync",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x147acdc": {
+   "rva": "0x147acdc",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.ItemCountSelectCell :: Refresh",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x150d1c8": {
+   "rva": "0x150d1c8",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: Play",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150d42c": {
+   "rva": "0x150d42c",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: PrepareInternalAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150d5a4": {
+   "rva": "0x150d5a4",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: Play",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150d734": {
+   "rva": "0x150d734",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: Play",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150d774": {
+   "rva": "0x150d774",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: Play",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150dbd8": {
+   "rva": "0x150dbd8",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: PlayAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150dd44": {
+   "rva": "0x150dd44",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: PlayAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150df48": {
+   "rva": "0x150df48",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: PlayOrRestartAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x150e110": {
+   "rva": "0x150e110",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriBGMAudioSource :: RestartAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x1510440": {
+   "rva": "0x1510440",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriSEAudioSource :: PlayInternal",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1510750": {
+   "rva": "0x1510750",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.CriSEAudioSource :: PlayInternal",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1588c08": {
+   "rva": "0x1588c08",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.GlobalMenuModalView :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1588e40": {
+   "rva": "0x1588e40",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 34,
+   "method": "Command.OutGame.GlobalMenuModalPresenter :: ModalWillOpen",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 3158,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x1589980": {
+   "rva": "0x1589980",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 37,
+   "method": "Command.OutGame.GlobalMenuModalPresenter :: ModalDidOpen",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 3158,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x158a1b0": {
+   "rva": "0x158a1b0",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 8,
+   "method": "Command.OutGame.GlobalMenuModalPresenter :: OnDestroy",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 3158,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x15d4edc": {
+   "rva": "0x15d4edc",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 34,
+   "method": "Command.OutGame.ImageTutorialModalPresenter :: ModalWillOpen",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 3310,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x170140c": {
+   "rva": "0x170140c",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "array",
+    "replace"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionModalTab :: SetText",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1701d10": {
+   "rva": "0x1701d10",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionLeftContent :: Select",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1704c14": {
+   "rva": "0x1704c14",
+   "mods": [
+    "ffec-modstab-logic",
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 46,
+   "method": "Command.OutGame.Option.OptionModalPresenter :: OnDestroyInternal",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 3860,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x1704e1c": {
+   "rva": "0x1704e1c",
+   "mods": [
+    "ffec-modstab-logic",
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 40,
+   "method": "Command.OutGame.Option.OptionModalPresenter :: ModalWillCloseAsync",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 3860,
+   "argc": 1,
+   "passthrough": false
+  },
+  "0x1704f9c": {
+   "rva": "0x1704f9c",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionModalPresenter :: SetupOption",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1705434": {
+   "rva": "0x1705434",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionModalView :: SetupOptionView",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1705c44": {
+   "rva": "0x1705c44",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionModalPresenter :: ActivateContentAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1705dec": {
+   "rva": "0x1705dec",
+   "mods": [
+    "ffec-modstab-logic",
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionModalPresenter :: SendLogAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x170612c": {
+   "rva": "0x170612c",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionModalView :: RefreshOptionView",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x170c26c": {
+   "rva": "0x170c26c",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Option.OptionModalView :: <SetupOptionView>b__11_0",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1741a04": {
+   "rva": "0x1741a04",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.HomeBackground.HomeBackgroundController :: Setup",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1757aec": {
+   "rva": "0x1757aec",
+   "mods": [
+    "ffec-homemusic-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.GuideMission.GuideMissionPopupManager :: Setup",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x18fd5e4": {
+   "rva": "0x18fd5e4",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 37,
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: get_HeaderTitle",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 4817,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x18fda78": {
+   "rva": "0x18fda78",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 52,
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnOpenComplete",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 4817,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x18fe418": {
+   "rva": "0x18fe418",
+   "mods": [
+    "ffec-story-logic",
+    "ffec-storysynopsis-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 8,
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnDestroy",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 4817,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x18fe538": {
+   "rva": "0x18fe538",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 5,
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnEnable",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 4817,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x18fe5f8": {
+   "rva": "0x18fe5f8",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 7,
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnDisable",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 4817,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x19017c0": {
+   "rva": "0x19017c0",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: <ChangeChapterAsync>b__8_0",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x195ea04": {
+   "rva": "0x195ea04",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 49,
+   "method": "Command.OutGame.Event.BoxGachaModalPresenter :: Command.UI.IInfiniteScroller.GetNumberOfCells",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 4928,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x1a8735c": {
+   "rva": "0x1a8735c",
+   "mods": [
+    "ffec-escalation-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 49,
+   "method": "Command.OutGame.Event.EventAreaStoryToCategoryScreenPresenter :: OnSetupAsync",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 5527,
+   "argc": 2,
+   "passthrough": false
+  },
+  "0x1a8a32c": {
+   "rva": "0x1a8a32c",
+   "mods": [
+    "ffec-escalation-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Event.EventAreaStoryToCategoryScreenPresenter :: StartModelUpdateTimerAsync",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1a8cd8c": {
+   "rva": "0x1a8cd8c",
+   "mods": [
+    "ffec-escalation-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Event.EventAreaStoryToCategoryScreenView :: ChangeLayoutAsync",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b15a14": {
+   "rva": "0x1b15a14",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopCheckExchangeModalView :: SetupNumericStepper",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b24bb4": {
+   "rva": "0x1b24bb4",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 37,
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: ModalDidOpen",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 5767,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x1b24c10": {
+   "rva": "0x1b24c10",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: SetEvent",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b2537c": {
+   "rva": "0x1b2537c",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: ChangeContent",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b25a64": {
+   "rva": "0x1b25a64",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: SetupSingleContentOnce",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b32c54": {
+   "rva": "0x1b32c54",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopMultipleProductCell :: RefreshView",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b32e0c": {
+   "rva": "0x1b32e0c",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 19,
+   "method": "Command.OutGame.Shop.ShopMultipleProductCell :: SetupInternal",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 5788,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x1b32e54": {
+   "rva": "0x1b32e54",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopMultipleProductCell :: SetupEvent",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b35e54": {
+   "rva": "0x1b35e54",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopProductCellBase :: ApplyModel",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b3675c": {
+   "rva": "0x1b3675c",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "replace"
+   ],
+   "category": "VTABLE",
+   "slot": 18,
+   "method": "Command.OutGame.Shop.ShopProductList :: Command.UI.IInfiniteScroller.GetCellSize",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 5796,
+   "argc": 2,
+   "passthrough": false
+  },
+  "0x1b37af8": {
+   "rva": "0x1b37af8",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopProductModelFactory :: CreateModels",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b3cb1c": {
+   "rva": "0x1b3cb1c",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopSingleProductCell :: RefreshView",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b3ccd4": {
+   "rva": "0x1b3ccd4",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 19,
+   "method": "Command.OutGame.Shop.ShopSingleProductCell :: SetupInternal",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 5803,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x1b3cd1c": {
+   "rva": "0x1b3cd1c",
+   "mods": [
+    "ffec-shopcols-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopSingleProductCell :: SetupEvent",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b58260": {
+   "rva": "0x1b58260",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Shop.ShopMultipleContent :: RefreshCurrentShop",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1b596e8": {
+   "rva": "0x1b596e8",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "ShopMultipleContent.<>c :: <RefreshCurrentShop>b__13_0",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1c5ca88": {
+   "rva": "0x1c5ca88",
+   "mods": [
+    "ffec-partyshare-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Party.PartyEditChangePartyNameModalPresenter :: Setup",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1cf0590": {
+   "rva": "0x1cf0590",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Party.PartySelect :: SetEventBaseIds",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1d1b594": {
+   "rva": "0x1d1b594",
+   "mods": [
+    "ffec-partyshare-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Party.PartySelectScreenView :: SetPartyMenuButtonEnable",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1d49680": {
+   "rva": "0x1d49680",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1d4983c": {
+   "rva": "0x1d4983c",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1db783c": {
+   "rva": "0x1db783c",
+   "mods": [
+    "ffec-maxdamage-logic"
+   ],
+   "ops": [
+    "array",
+    "replace"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Party.SoloPartySelectScreenPresenter :: ConnectBattleServerAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1dd2bd8": {
+   "rva": "0x1dd2bd8",
+   "mods": [
+    "ffec-maxdamage-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Party.SoloPartySelectScreenParameter :: Create",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1e03d4": {
+   "rva": "0x1e03d4",
+   "mods": [
+    "ffec-drawoutfit-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "SpringBone.SpringManager :: ManualUpdate",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1edff30": {
+   "rva": "0x1edff30",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.MoviePlayer :: PlayAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1ee0140": {
+   "rva": "0x1ee0140",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.MoviePlayer :: PlayPreparedMovieAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x1fc7b88": {
+   "rva": "0x1fc7b88",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "replace"
+   ],
+   "category": "VTABLE",
+   "slot": 22,
+   "method": "Command.OutGame.Home.HomeBackgroundSwitcher :: SwitchMovie",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 7585,
+   "argc": 3,
+   "passthrough": true
+  },
+  "0x20276b8": {
+   "rva": "0x20276b8",
+   "mods": [
+    "ffec-homemusic-logic",
+    "ffec-homewisp-logic",
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 56,
+   "method": "Command.OutGame.Home.HomeTopScreenPresenter :: ScreenWillOpen",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic",
+    "ffec-homewisp-logic"
+   ],
+   "idx": 7761,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x2027740": {
+   "rva": "0x2027740",
+   "mods": [
+    "ffec-homemusic-logic",
+    "ffec-homewisp-logic",
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Home.HomeTopScreenPresenter :: SetEvent",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic",
+    "ffec-homewisp-logic"
+   ]
+  },
+  "0x2028f3c": {
+   "rva": "0x2028f3c",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Home.HomeTopScreenPresenter :: ShowAnnouncementAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x2037dc": {
+   "rva": "0x2037dc",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x20656b4": {
+   "rva": "0x20656b4",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "replace"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Gacha.GachaStampAcquisitionMovieModalPresenter :: <SetEvent>b__21_0",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x220674": {
+   "rva": "0x220674",
+   "mods": [
+    "ffec-swapspeed-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.PostProcessManager :: PlayTemporaryProfileAsync",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x228fd0": {
+   "rva": "0x228fd0",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Gacha.GachaStampSheetModalPresenter :: SetTapDead",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0x228fdc",
+   "delayed_mods": []
+  },
+  "0x22924c": {
+   "rva": "0x22924c",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 8,
+   "method": "Command.OutGame.Gacha.GachaStampSheetModalPresenter :: OnDestroy",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 7832,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x2292b4": {
+   "rva": "0x2292b4",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Gacha.GachaStampSheetModalPresenter :: PlayAnimations",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x23a8008": {
+   "rva": "0x23a8008",
+   "mods": [
+    "ffec-partyshare-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 11,
+   "method": "Command.Entity.ErrorResponse :: pb::Google.Protobuf.IBufferMessage.InternalMergeFrom",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 19622,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x265e64": {
+   "rva": "0x265e64",
+   "mods": [
+    "ffec-drawoutfit-logic",
+    "ffec-drawprobe-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Gacha.GachaCutsceneMainBase :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x266010": {
+   "rva": "0x266010",
+   "mods": [],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "runtime",
+   "attribution": "none",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x2b791a4": {
+   "rva": "0x2b791a4",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Work.EventWork :: GetActiveEventsWithBonus",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x2bf1668": {
+   "rva": "0x2bf1668",
+   "mods": [
+    "ffec-maxdamage-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 6,
+   "method": "Command.ApiNetwork.Api.PostPvtDamageChallengeBattleEndRequest :: WriteTo",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 22986,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x2bf16f0": {
+   "rva": "0x2bf16f0",
+   "mods": [
+    "ffec-maxdamage-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 7,
+   "method": "Command.ApiNetwork.Api.PostPvtDamageChallengeBattleEndRequest :: CalculateSize",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 22986,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x2d5744": {
+   "rva": "0x2d5744",
+   "mods": [
+    "ffec-drawoutfit-logic",
+    "ffec-drawprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 6,
+   "method": "Command.OutGame.Gacha.GachaSceneBehaviour :: OnBeginLoad",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 8105,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x2d58fc": {
+   "rva": "0x2d58fc",
+   "mods": [
+    "ffec-drawoutfit-logic",
+    "ffec-drawprobe-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 12,
+   "method": "Command.OutGame.Gacha.GachaSceneBehaviour :: OnBeginExecute",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 8105,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x2d5ab4": {
+   "rva": "0x2d5ab4",
+   "mods": [
+    "ffec-drawoutfit-logic",
+    "ffec-drawprobe-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 15,
+   "method": "Command.OutGame.Gacha.GachaSceneBehaviour :: OnBeginCleanup",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 8105,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x3191dc8": {
+   "rva": "0x3191dc8",
+   "mods": [
+    "ffec-drawprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3191e90": {
+   "rva": "0x3191e90",
+   "mods": [
+    "ffec-drawprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3191f84": {
+   "rva": "0x3191f84",
+   "mods": [
+    "ffec-drawoutfit-logic",
+    "ffec-drawprobe-logic",
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x321044": {
+   "rva": "0x321044",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Synthesis.SynthesisCellPresenter :: UpdateData",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3672a8": {
+   "rva": "0x3672a8",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionDeckInfoPanelPresenter :: <Bind>b__31_1",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x367634": {
+   "rva": "0x367634",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionDeckInfoPanelPresenter :: <Bind>b__31_3",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3a5cc0": {
+   "rva": "0x3a5cc0",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-chococollectall-logic",
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 58,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionTopScreenPresenter :: ScreenDidOpenAsync",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 8491,
+   "argc": 1,
+   "passthrough": false
+  },
+  "0x3a64a8": {
+   "rva": "0x3a64a8",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-chococollectall-logic",
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionTopScreenPresenter :: UpdateData",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3aa08c": {
+   "rva": "0x3aa08c",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-chococollectall-logic",
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__1",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3aa268": {
+   "rva": "0x3aa268",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-chococollectall-logic",
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__5",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3aa3f8": {
+   "rva": "0x3aa3f8",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-chococollectall-logic",
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__6",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3aa590": {
+   "rva": "0x3aa590",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-chococollectall-logic",
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__7",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3d5b6c": {
+   "rva": "0x3d5b6c",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: Setup",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3e8aa8": {
+   "rva": "0x3e8aa8",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: Refresh",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3e9348": {
+   "rva": "0x3e9348",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: SetEvent",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x3e97d4": {
+   "rva": "0x3e97d4",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 8,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: OnDestroy",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 8532,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0x3e9ca0": {
+   "rva": "0x3e9ca0",
+   "mods": [
+    "ffec-chocoboostall-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: <SetEvent>b__20_1",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x40024e8": {
+   "rva": "0x40024e8",
+   "mods": [],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "runtime",
+   "attribution": "none",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x49f192c": {
+   "rva": "0x49f192c",
+   "mods": [],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "runtime",
+   "attribution": "none",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x49f2d40": {
+   "rva": "0x49f2d40",
+   "mods": [
+    "ffec-partyshare-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x49f41f4": {
+   "rva": "0x49f41f4",
+   "mods": [
+    "ffec-partyshare-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x49f4ad8": {
+   "rva": "0x49f4ad8",
+   "mods": [
+    "ffec-partyshare-logic"
+   ],
+   "ops": [
+    "array",
+    "replace"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x49f4f6c": {
+   "rva": "0x49f4f6c",
+   "mods": [
+    "ffec-partyshare-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x4cdc98": {
+   "rva": "0x4cdc98",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Announcement.AnnouncementScrollList :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x4d2eec": {
+   "rva": "0x4d2eec",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Announcement.AnnouncementModal :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x4d3b3c": {
+   "rva": "0x4d3b3c",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 38,
+   "method": "Command.OutGame.Announcement.AnnouncementModal :: ModalDidOpenAsync",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 9033,
+   "argc": 1,
+   "passthrough": false
+  },
+  "0x4d42ac": {
+   "rva": "0x4d42ac",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Announcement.AnnouncementModal :: SaveReadAnnouncement",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x577df0": {
+   "rva": "0x577df0",
+   "mods": [
+    "ffec-misc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.SystemOperator :: LoginUserAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x66d434": {
+   "rva": "0x66d434",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.OutGame.Guild.GuildAchieveSingleContent :: <SetEvent>b__5_0",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x70120f0": {
+   "rva": "0x70120f0",
+   "mods": [
+    "ffec-drawoutfit-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.AssetBundle :: LoadAsset",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7012200": {
+   "rva": "0x7012200",
+   "mods": [
+    "ffec-drawoutfit-logic",
+    "ffec-drawprobe-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.AssetBundle :: LoadAsset_Internal",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7012368": {
+   "rva": "0x7012368",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x70129fc": {
+   "rva": "0x70129fc",
+   "mods": [
+    "ffec-drawoutfit-logic",
+    "ffec-drawprobe-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.AssetBundleRequest :: get_asset",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7017f30": {
+   "rva": "0x7017f30",
+   "mods": [
+    "ffec-fps-logic"
+   ],
+   "ops": [
+    "attach",
+    "call"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.Application :: set_targetFrameRate",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-fps-logic"
+   ]
+  },
+  "0x7018024": {
+   "rva": "0x7018024",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x705f54": {
+   "rva": "0x705f54",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Cutscene.Cutscene :: OnPlayableDirectorPlayed",
+   "route": "skip",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x8, #0x705f6c",
+   "delayed_mods": []
+  },
+  "0x705f778": {
+   "rva": "0x705f778",
+   "mods": [
+    "ffec-gcskip-logic",
+    "ffec-homemusic-logic",
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.Resources :: UnloadUnusedAssets",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x70609d0": {
+   "rva": "0x70609d0",
+   "mods": [
+    "ffec-menu-build-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7060b10": {
+   "rva": "0x7060b10",
+   "mods": [
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7060d94": {
+   "rva": "0x7060d94",
+   "mods": [
+    "ffec-battle-clone-logic",
+    "ffec-battle-probe-logic",
+    "ffec-menu-build-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7062008": {
+   "rva": "0x7062008",
+   "mods": [
+    "ffec-menu-build-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7062834": {
+   "rva": "0x7062834",
+   "mods": [
+    "ffec-battle-clone-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x70666b4": {
+   "rva": "0x70666b4",
+   "mods": [
+    "ffec-drawprobe-logic",
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7066d64": {
+   "rva": "0x7066d64",
+   "mods": [
+    "ffec-battle-clone-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7066e64": {
+   "rva": "0x7066e64",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7066ea4": {
+   "rva": "0x7066ea4",
+   "mods": [
+    "ffec-battle-clone-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x706706c": {
+   "rva": "0x706706c",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x707184": {
+   "rva": "0x707184",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Cutscene.CutsceneManager :: PlayAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7072ec": {
+   "rva": "0x7072ec",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Cutscene.CutsceneManager :: PlayHoldAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x707db54": {
+   "rva": "0x707db54",
+   "mods": [
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x709ce58": {
+   "rva": "0x709ce58",
+   "mods": [
+    "ffec-storysynopsis-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.Playables.PlayableDirector :: Play",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7149584": {
+   "rva": "0x7149584",
+   "mods": [
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 41,
+   "method": "UnityEngine.UI.Button :: OnPointerClick",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 32595,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x7149f60": {
+   "rva": "0x7149f60",
+   "mods": [
+    "ffec-atbeven-logic",
+    "ffec-bufftimers-logic",
+    "ffec-coophost-logic",
+    "ffec-drawoutfit-logic",
+    "ffec-hb-logic",
+    "ffec-lbskip-logic",
+    "ffec-misc-logic",
+    "ffec-modstab-logic",
+    "ffec-navdiag-logic",
+    "ffec-partyshare-logic",
+    "ffec-speedprobe-logic",
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.UI.CanvasUpdateRegistry :: PerformUpdate",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x71d6ec": {
+   "rva": "0x71d6ec",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 15,
+   "method": "Command.PlayableSpeedBehaviour :: OnPlayableCreate",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 1227,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x71d838": {
+   "rva": "0x71d838",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 20,
+   "method": "Command.PlayableSpeedBehaviour :: ProcessFrame",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 1227,
+   "argc": 3,
+   "passthrough": true
+  },
+  "0x71e15c": {
+   "rva": "0x71e15c",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x71e29c": {
+   "rva": "0x71e29c",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x71e96c": {
+   "rva": "0x71e96c",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 20,
+   "method": "Command.PlayableWaitForTapBehaviour :: ProcessFrame",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 1235,
+   "argc": 3,
+   "passthrough": true
+  },
+  "0x71ea40": {
+   "rva": "0x71ea40",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x71ecd8": {
+   "rva": "0x71ecd8",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 16,
+   "method": "Command.PlayableWaitForTapBehaviour :: OnPlayableDestroy",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 1235,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x71ed74": {
+   "rva": "0x71ed74",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x728d764": {
+   "rva": "0x728d764",
+   "mods": [
+    "ffec-armtap-logic",
+    "ffec-chocofarmbuttons-logic",
+    "ffec-homemusic-logic",
+    "ffec-misc-logic",
+    "ffec-reuniontitle-logic",
+    "ffec-storysynopsis-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "UnityEngine.Canvas :: SendWillRenderCanvases",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": true,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [
+    "ffec-homemusic-logic"
+   ]
+  },
+  "0x729d6fc": {
+   "rva": "0x729d6fc",
+   "mods": [
+    "ffec-battle-clone-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x729d71c": {
+   "rva": "0x729d71c",
+   "mods": [
+    "ffec-menu-build-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x72c5310": {
+   "rva": "0x72c5310",
+   "mods": [
+    "ffec-navdiag-logic",
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x72c547c": {
+   "rva": "0x72c547c",
+   "mods": [
+    "ffec-navdiag-logic",
+    "ffec-speedprobe-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x72c5ba4": {
+   "rva": "0x72c5ba4",
+   "mods": [
+    "ffec-coopprobe-logic",
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x72c5cfc": {
+   "rva": "0x72c5cfc",
+   "mods": [
+    "ffec-coopprobe-logic",
+    "ffec-navdiag-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7579620": {
+   "rva": "0x7579620",
+   "mods": [
+    "ffec-coopprobe-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x757a324": {
+   "rva": "0x757a324",
+   "mods": [],
+   "ops": [
+    "replace"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "System.GC :: Collect",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "none",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7a16c8": {
+   "rva": "0x7a16c8",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.SimpleModalPresenter :: Setup",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0x7a16d4",
+   "delayed_mods": []
+  },
+  "0x7a179c": {
+   "rva": "0x7a179c",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.SimpleModalPresenter :: Setup",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0x7a17a8",
+   "delayed_mods": []
+  },
+  "0x7a1864": {
+   "rva": "0x7a1864",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.SimpleModalPresenter :: SetupWithUpdateColor",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0x7a1870",
+   "delayed_mods": []
+  },
+  "0x7a193c": {
+   "rva": "0x7a193c",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.SimpleModalPresenter :: SetupWithSubDescription",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0x7a1948",
+   "delayed_mods": []
+  },
+  "0x7a19d8": {
+   "rva": "0x7a19d8",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.SimpleModalPresenter :: SetupWithSubDescription",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0x7a19e4",
+   "delayed_mods": []
+  },
+  "0x7b31e4": {
+   "rva": "0x7b31e4",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.NumericStepper :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7b3b84": {
+   "rva": "0x7b3b84",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.NumericStepper :: RefreshView",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x7b3d1c": {
+   "rva": "0x7b3d1c",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-modstab-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.NumericStepper :: SetupSlider",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x83d158": {
+   "rva": "0x83d158",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.ShopGroupClusterPanel :: CreateAndSetShopGroupButtonAsync",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x86daedc": {
+   "rva": "0x86daedc",
+   "mods": [
+    "ffec-coop-logic"
+   ],
+   "ops": [
+    "attach",
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x86db310": {
+   "rva": "0x86db310",
+   "mods": [
+    "ffec-coop-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x8da040": {
+   "rva": "0x8da040",
+   "mods": [
+    "ffec-escalation-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.ScreenManager :: ChangeWindow",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x8edbd0": {
+   "rva": "0x8edbd0",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "FIRE",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.ToggleButtonGroup :: Select",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x8edecc": {
+   "rva": "0x8edecc",
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.ToggleButton :: SetState",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x8f27fc": {
+   "rva": "0x8f27fc",
+   "mods": [
+    "ffec-modstab-logic",
+    "ffec-navdiag-logic",
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "replace"
+   ],
+   "category": "VTABLE",
+   "slot": 41,
+   "method": "Command.UI.SingleTapButton :: OnPointerClick",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 11183,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0x8f29f4": {
+   "rva": "0x8f29f4",
+   "mods": [
+    "ffec-chocoboostall-logic",
+    "ffec-chocofarmbuttons-logic",
+    "ffec-modstab-logic",
+    "ffec-navdiag-logic",
+    "ffec-partyshare-logic",
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.UI.SingleTapButton :: SetEnabled",
+   "route": "skip",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz w2, #0x8f2a64",
+   "delayed_mods": []
+  },
+  "0x8f63e4": {
+   "rva": "0x8f63e4",
+   "mods": [
+    "ffec-menu-build-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0x9397e8": {
+   "rva": "0x9397e8",
+   "mods": [
+    "ffec-scoredungeon-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.ApiNetwork.Api.PvtAnotherBattleEnd :: RequestAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xa0cec4": {
+   "rva": "0xa0cec4",
+   "mods": [
+    "ffec-reuniontitle-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 25,
+   "method": "Command.Title.TitleContent :: Setup",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 1359,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xa0d33c": {
+   "rva": "0xa0d33c",
+   "mods": [
+    "ffec-reuniontitle-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 35,
+   "method": "Command.Title.TitleContent :: PlayInAnimationAsync",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 1359,
+   "argc": 2,
+   "passthrough": false
+  },
+  "0xa0d4cc": {
+   "rva": "0xa0d4cc",
+   "mods": [
+    "ffec-reuniontitle-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 36,
+   "method": "Command.Title.TitleContent :: PlayOutAnimationAsync",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 1359,
+   "argc": 1,
+   "passthrough": false
+  },
+  "0xa0da98": {
+   "rva": "0xa0da98",
+   "mods": [
+    "ffec-reuniontitle-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Title.TitleContent :: <SetupEvent>b__51_0",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xa11318": {
+   "rva": "0xa11318",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Tween.TweenAnimator :: Play",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xa1d388": {
+   "rva": "0xa1d388",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Tween.TweenAnimator :: Play",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xa1d3c8": {
+   "rva": "0xa1d3c8",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Tween.TweenAnimator :: Play",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xa1d43c": {
+   "rva": "0xa1d43c",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Tween.TweenAnimator :: Resume",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xab5e14": {
+   "rva": "0xab5e14",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 28,
+   "method": "Command.Dungeon.DungeonTypeCharacterStoryBehaviour :: GameOverAsync",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 12668,
+   "argc": 4,
+   "passthrough": false
+  },
+  "0xab9a98": {
+   "rva": "0xab9a98",
+   "mods": [
+    "ffec-scoredungeon-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 42,
+   "method": "Command.Dungeon.DungeonTypeCrisisBehaviour :: BattleEndAsync",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 12689,
+   "argc": 7,
+   "passthrough": false
+  },
+  "0xac3fac": {
+   "rva": "0xac3fac",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 28,
+   "method": "Command.Dungeon.DungeonTypeEventStoryBehaviour :: GameOverAsync",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 12694,
+   "argc": 4,
+   "passthrough": false
+  },
+  "0xac7738": {
+   "rva": "0xac7738",
+   "mods": [
+    "ffec-scoredungeon-logic"
+   ],
+   "ops": [
+    "array",
+    "replace"
+   ],
+   "category": "VTABLE",
+   "slot": 42,
+   "method": "Command.Dungeon.DungeonTypeScoreDungeonBehaviour :: BattleEndAsync",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 12714,
+   "argc": 7,
+   "passthrough": false
+  },
+  "0xad4018": {
+   "rva": "0xad4018",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 28,
+   "method": "Command.Dungeon.DungeonTypeStoryBehaviour :: GameOverAsync",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 12736,
+   "argc": 4,
+   "passthrough": false
+  },
+  "0xb4a900": {
+   "rva": "0xb4a900",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Dungeon.DungeonSystem :: EnableChangeMoveSpeed",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xb4fee0": {
+   "rva": "0xb4fee0",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Dungeon.DungeonSystem :: Update",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0xb4fef0",
+   "delayed_mods": []
+  },
+  "0xb9b324": {
+   "rva": "0xb9b324",
+   "mods": [
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Dungeon.ChocoboHeaderPresenter :: Setup",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xb9d9b8": {
+   "rva": "0xb9d9b8",
+   "mods": [
+    "ffec-chocofarmbuttons-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Dungeon.ChocoboHeaderPresenter :: OnDestroy",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xbb7dc4": {
+   "rva": "0xbb7dc4",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Dungeon.InputController :: get_CharacterControlEnable",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xbf0474": {
+   "rva": "0xbf0474",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Dungeon.SelectionTalkWindow :: Update",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xbf04c8": {
+   "rva": "0xbf04c8",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Dungeon.SelectionTalkWindow :: <SelectionObservable>b__17_0",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xc36548": {
+   "rva": "0xc36548",
+   "mods": [],
+   "ops": [
+    "attach"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": "",
+   "route": "skip",
+   "source": "runtime",
+   "attribution": "none",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xc666b0": {
+   "rva": "0xc666b0",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 18,
+   "method": "Command.Battle.Character :: get_IsCurrentControlCharacter",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 13722,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xc8fe18": {
+   "rva": "0xc8fe18",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 18,
+   "method": "Command.Battle.PlainCharacter :: get_IsCurrentControlCharacter",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 13731,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd256e4": {
+   "rva": "0xd256e4",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CommandManager :: Add",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xd25914": {
+   "rva": "0xd25914",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CommandManager :: AddSendingCommandEntityLocal",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xd25a10": {
+   "rva": "0xd25a10",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CommandManager :: AddReserveEntitiesLocal",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xd340b0": {
+   "rva": "0xd340b0",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 19,
+   "method": "Command.Battle.BossSkillCommandEntity :: OnStart",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14046,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd37aac": {
+   "rva": "0xd37aac",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 24,
+   "method": "Command.Battle.BossSkillCommandEntity :: OnFinish",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14046,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd37dcc": {
+   "rva": "0xd37dcc",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 22,
+   "method": "Command.Battle.BossSkillCommandEntity :: OnDispose",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14046,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd3df88": {
+   "rva": "0xd3df88",
+   "mods": [
+    "ffec-swapspeed-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 19,
+   "method": "Command.Battle.ChangeControlCharacterCommandEntity :: OnStart",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14052,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd3f1c0": {
+   "rva": "0xd3f1c0",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CommandEntity :: Invoke",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xd63e2c": {
+   "rva": "0xd63e2c",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 19,
+   "method": "Command.Battle.SpecialGaugeChangeCommandEntity :: OnStart",
+   "route": "swap",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14137,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd64eb4": {
+   "rva": "0xd64eb4",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 24,
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnFinish",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14146,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd65318": {
+   "rva": "0xd65318",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnStartForLimitBreak",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xd65894": {
+   "rva": "0xd65894",
+   "mods": [
+    "ffec-lbskip-logic",
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnStartForSummonSkillOrAbilityEnemy",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xd65e24": {
+   "rva": "0xd65e24",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 22,
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnDispose",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14146,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xd690f4": {
+   "rva": "0xd690f4",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 12,
+   "method": "Command.Battle.TacticsCommandEntity :: CheckCancel",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14147,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xdb2eb8": {
+   "rva": "0xdb2eb8",
+   "mods": [
+    "ffec-turbo-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xdd1844": {
+   "rva": "0xdd1844",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CharacterManager :: CreatePlayer",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xde5c5c": {
+   "rva": "0xde5c5c",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DEVIRT?",
+   "slot": 5,
+   "method": "Command.Battle.LimitBreakManager :: OnDestroyInternal",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 14675,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xe65ebc": {
+   "rva": "0xe65ebc",
+   "mods": [
+    "ffec-reunionpc-logic"
+   ],
+   "ops": [
+    "replace"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.SpecialSkillModel :: AddReserveChargeRate",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe6cbec": {
+   "rva": "0xe6cbec",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.TacticsModel :: CanChangeTactics",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe70004": {
+   "rva": "0xe70004",
+   "mods": [
+    "ffec-maxdamage-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe70604": {
+   "rva": "0xe70604",
+   "mods": [
+    "ffec-maxdamage-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.TotalDamageScoreModel :: AddTotalDamage",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe7279c": {
+   "rva": "0xe7279c",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-swapspeed-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.UserModel :: StartChangeControlCharacter",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe75d40": {
+   "rva": "0xe75d40",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.VoteModel :: OnVoteFinish",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe7871c": {
+   "rva": "0xe7871c",
+   "mods": [
+    "ffec-coop-logic",
+    "ffec-coopprobe-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleServerProxy :: JoinRoomAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe7bdf4": {
+   "rva": "0xe7bdf4",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleServerProxy :: ReceivedPropertiesChange",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xe990fc": {
+   "rva": "0xe990fc",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-coopprobe2-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 7,
+   "method": "Command.Battle.BattleHubClient :: ConnectSession",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 15005,
+   "argc": 2,
+   "passthrough": true
+  },
+  "0xe9929c": {
+   "rva": "0xe9929c",
+   "mods": [
+    "ffec-coophost-logic",
+    "ffec-coopprobe-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 10,
+   "method": "Command.Battle.BattleHubClient :: UpdateParty",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 15005,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0xe9a2b8": {
+   "rva": "0xe9a2b8",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-coopprobe2-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 7,
+   "method": "Command.Battle.BattleHubReceiver :: Command.Battle.IBattleHubReceiver.OnAddCommands",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 15017,
+   "argc": 1,
+   "passthrough": true
+  },
+  "0xf0a58c": {
+   "rva": "0xf0a58c",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-maxdamage-logic",
+    "ffec-turbo-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleSystem :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf0ad74": {
+   "rva": "0xf0ad74",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleSystem :: SetupLogic",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf137c8": {
+   "rva": "0xf137c8",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "replace"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleSystem :: SkipCutscene",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf139f8": {
+   "rva": "0xf139f8",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-turbo-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleSystem :: ApplyBattleSpeedIndex",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf13a90": {
+   "rva": "0xf13a90",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "call"
+   ],
+   "category": "UNRESOLVED",
+   "slot": null,
+   "method": null,
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf15944": {
+   "rva": "0xf15944",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-lbskip-logic",
+    "ffec-maxdamage-logic",
+    "ffec-reunionpc-logic",
+    "ffec-turbo-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleSystem :: PlayCutsceneAsyncInternal",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "inferred",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf166d0": {
+   "rva": "0xf166d0",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleSystem :: SetupUserModels",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf2d724": {
+   "rva": "0xf2d724",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleScreenTalkPrinterManager :: PlayTimingTalkAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf3bf48": {
+   "rva": "0xf3bf48",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.BattleScreenTalkPrinterManager :: PlayTalkAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf3da98": {
+   "rva": "0xf3da98",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "BattleScreenTalkPrinterManager.<>c__DisplayClass4_0 :: <TalkAsync>b__1",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf50b08": {
+   "rva": "0xf50b08",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.DamageLabel :: Play",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf52244": {
+   "rva": "0xf52244",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.DamageLabelManager :: PlayDamageLabel",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf585a4": {
+   "rva": "0xf585a4",
+   "mods": [],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.HUD :: SetupAsync",
+   "route": "graft",
+   "source": "runtime",
+   "attribution": "none",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf59ec8": {
+   "rva": "0xf59ec8",
+   "mods": [
+    "ffec-coopfight-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "VTABLE",
+   "slot": 4,
+   "method": "HUD.<SetupAsync>d__83 :: MoveNext",
+   "route": "swap",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": [],
+   "idx": 15405,
+   "argc": 0,
+   "passthrough": true
+  },
+  "0xf7fdb0": {
+   "rva": "0xf7fdb0",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Novel.TextTyper :: PlayAsync",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf7fedc": {
+   "rva": "0xf7fedc",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Novel.TextTyper :: Play",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf7ff7c": {
+   "rva": "0xf7ff7c",
+   "mods": [
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Novel.TextTyper :: SetText",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf9e358": {
+   "rva": "0xf9e358",
+   "mods": [
+    "ffec-atbeven-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.AddAtbGaugePresenter :: Refresh",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf9e5c4": {
+   "rva": "0xf9e5c4",
+   "mods": [
+    "ffec-atbeven-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.AddAtbGaugePresenter :: UpdateSlider",
+   "route": "skip",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": true,
+   "reloc_reason": "+4 cbz x0, #0xf9e5e0",
+   "delayed_mods": []
+  },
+  "0xf9e5ec": {
+   "rva": "0xf9e5ec",
+   "mods": [
+    "ffec-atbeven-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.AddAtbGaugePresenter :: PlayChargeCost",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf9ec08": {
+   "rva": "0xf9ec08",
+   "mods": [
+    "ffec-atbeven-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.AtbGaugePresenter :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf9f598": {
+   "rva": "0xf9f598",
+   "mods": [
+    "ffec-atbeven-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.AtbGaugePresenter :: AdjustSizeAndPosition",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xf9fb34": {
+   "rva": "0xf9fb34",
+   "mods": [
+    "ffec-atbeven-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "AtbGaugePresenter.<>c__DisplayClass0_0 :: <Setup>b__0",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfaefdc": {
+   "rva": "0xfaefdc",
+   "mods": [
+    "ffec-bufftimers-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CharacterStatusEffectIconPresenter :: Setup",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfb3404": {
+   "rva": "0xfb3404",
+   "mods": [
+    "ffec-bufftimers-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CharacterStatusEffectIconPresenter :: UpdateIconsActive",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfbb4e8": {
+   "rva": "0xfbb4e8",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CutsceneSkipperPresenter :: Begin",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfbb4f8": {
+   "rva": "0xfbb4f8",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CutsceneSkipperPresenter :: End",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfbb548": {
+   "rva": "0xfbb548",
+   "mods": [
+    "ffec-lbskip-logic",
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CutsceneSkipperPresenter :: Awake",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfbb6bc": {
+   "rva": "0xfbb6bc",
+   "mods": [
+    "ffec-lbskip-logic",
+    "ffec-story-logic"
+   ],
+   "ops": [
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CutsceneSkipperPresenter :: OnDestroy",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfbb86c": {
+   "rva": "0xfbb86c",
+   "mods": [
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CutsceneSkipperPresenter :: <Awake>b__14_0",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  },
+  "0xfbb9ec": {
+   "rva": "0xfbb9ec",
+   "mods": [
+    "ffec-coopfight-logic",
+    "ffec-lbskip-logic"
+   ],
+   "ops": [
+    "array",
+    "attach"
+   ],
+   "category": "DIRECT",
+   "slot": null,
+   "method": "Command.Battle.CutsceneSkipperPresenter :: <Awake>b__14_1",
+   "route": "graft",
+   "source": "static",
+   "attribution": "static",
+   "cold_home": false,
+   "short_prologue": false,
+   "reloc_unsafe": false,
+   "reloc_reason": "",
+   "delayed_mods": []
+  }
+ },
+ "mods": {
+  "ffec-armtap-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x728d764"
+   ],
+   "routes": {
+    "graft": 1
+   }
+  },
+  "ffec-atbeven-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 5,
+    "array": 2
+   },
+   "rvas": [
+    "0x7149f60",
+    "0xf9e358",
+    "0xf9e5c4",
+    "0xf9e5ec",
+    "0xf9ec08",
+    "0xf9f598",
+    "0xf9fb34"
+   ],
+   "routes": {
+    "graft": 6,
+    "skip": 1
+   }
+  },
+  "ffec-battle-clone-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "call": 5
+   },
+   "rvas": [
+    "0x7060d94",
+    "0x7062834",
+    "0x7066d64",
+    "0x7066ea4",
+    "0x729d6fc"
+   ],
+   "routes": {
+    "skip": 5
+   }
+  },
+  "ffec-battle-probe-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "call": 1
+   },
+   "rvas": [
+    "0x7060d94"
+   ],
+   "routes": {
+    "skip": 1
+   }
+  },
+  "ffec-bridge-test-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 1000,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-bufftimers-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 1,
+    "array": 2
+   },
+   "rvas": [
+    "0x7149f60",
+    "0xfaefdc",
+    "0xfb3404"
+   ],
+   "routes": {
+    "graft": 3
+   }
+  },
+  "ffec-chocoboostall-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x147ab4c",
+    "0x147acdc",
+    "0x3672a8",
+    "0x367634",
+    "0x3a5cc0",
+    "0x3a64a8",
+    "0x3aa08c",
+    "0x3aa268",
+    "0x3aa3f8",
+    "0x3aa590",
+    "0x3d5b6c",
+    "0x3e8aa8",
+    "0x3e9348",
+    "0x3e97d4",
+    "0x3e9ca0",
+    "0x7b3d1c",
+    "0x8f29f4"
+   ],
+   "routes": {
+    "graft": 14,
+    "swap": 2,
+    "skip": 1
+   }
+  },
+  "ffec-chococollectall-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x3a5cc0",
+    "0x3a64a8",
+    "0x3aa08c",
+    "0x3aa268",
+    "0x3aa3f8",
+    "0x3aa590"
+   ],
+   "routes": {
+    "graft": 5,
+    "swap": 1
+   }
+  },
+  "ffec-chocofarmbuttons-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x3a5cc0",
+    "0x3a64a8",
+    "0x3aa08c",
+    "0x3aa268",
+    "0x3aa3f8",
+    "0x3aa590",
+    "0x728d764",
+    "0x8f29f4",
+    "0xb9b324",
+    "0xb9d9b8"
+   ],
+   "routes": {
+    "graft": 8,
+    "swap": 1,
+    "skip": 1
+   }
+  },
+  "ffec-coop-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "call": 1,
+    "array": 2
+   },
+   "rvas": [
+    "0x86daedc",
+    "0x86db310",
+    "0xe7871c"
+   ],
+   "routes": {
+    "skip": 2,
+    "graft": 1
+   }
+  },
+  "ffec-coopfight-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "call": 1,
+    "array": 27
+   },
+   "rvas": [
+    "0x103f81c",
+    "0x103f878",
+    "0x10d9410",
+    "0x705f54",
+    "0x707184",
+    "0x7072ec",
+    "0xc666b0",
+    "0xc8fe18",
+    "0xd256e4",
+    "0xd25914",
+    "0xd25a10",
+    "0xd3f1c0",
+    "0xd690f4",
+    "0xdd1844",
+    "0xe6cbec",
+    "0xe7279c",
+    "0xe75d40",
+    "0xe7bdf4",
+    "0xe990fc",
+    "0xe9a2b8",
+    "0xf0a58c",
+    "0xf0ad74",
+    "0xf137c8",
+    "0xf139f8",
+    "0xf13a90",
+    "0xf15944",
+    "0xf166d0",
+    "0xf59ec8",
+    "0xfbb4e8",
+    "0xfbb4f8",
+    "0xfbb9ec"
+   ],
+   "routes": {
+    "graft": 21,
+    "swap": 7,
+    "skip": 3
+   }
+  },
+  "ffec-coophost-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "array": 2
+   },
+   "rvas": [
+    "0x7149f60",
+    "0xe9929c"
+   ],
+   "routes": {
+    "swap": 1,
+    "graft": 1
+   }
+  },
+  "ffec-coopprobe-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "call": 3,
+    "array": 2
+   },
+   "rvas": [
+    "0x72c5ba4",
+    "0x72c5cfc",
+    "0x7579620",
+    "0xe7871c",
+    "0xe9929c"
+   ],
+   "routes": {
+    "swap": 1,
+    "skip": 3,
+    "graft": 1
+   }
+  },
+  "ffec-coopprobe2-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "array": 2
+   },
+   "rvas": [
+    "0xe990fc",
+    "0xe9a2b8"
+   ],
+   "routes": {
+    "swap": 2
+   }
+  },
+  "ffec-drawoutfit-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 8,
+    "array": 2
+   },
+   "rvas": [
+    "0x1e03d4",
+    "0x265e64",
+    "0x2d5744",
+    "0x2d58fc",
+    "0x2d5ab4",
+    "0x3191f84",
+    "0x70120f0",
+    "0x7012200",
+    "0x70129fc",
+    "0x7149f60"
+   ],
+   "routes": {
+    "graft": 6,
+    "swap": 3,
+    "skip": 1
+   }
+  },
+  "ffec-drawprobe-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 6,
+    "call": 1,
+    "array": 1
+   },
+   "rvas": [
+    "0x265e64",
+    "0x2d5744",
+    "0x2d58fc",
+    "0x2d5ab4",
+    "0x3191dc8",
+    "0x3191e90",
+    "0x3191f84",
+    "0x7012200",
+    "0x70129fc",
+    "0x70666b4"
+   ],
+   "routes": {
+    "graft": 3,
+    "skip": 4,
+    "swap": 3
+   }
+  },
+  "ffec-early-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {
+    "attach": 1
+   },
+   "rvas": [
+    "0x11048c8"
+   ],
+   "routes": {
+    "graft": 1
+   }
+  },
+  "ffec-escalation-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x1a8735c",
+    "0x1a8a32c",
+    "0x1a8cd8c",
+    "0x8da040"
+   ],
+   "routes": {
+    "graft": 3,
+    "swap": 1
+   }
+  },
+  "ffec-fps-logic": {
+   "shipped": true,
+   "delayed": true,
+   "uses_pump": true,
+   "delay_ms": 30000,
+   "signals": [
+    "setTimeout>=8000ms(30000)"
+   ],
+   "ops": {
+    "attach": 1,
+    "call": 1
+   },
+   "rvas": [
+    "0x7017f30"
+   ],
+   "routes": {
+    "graft": 1
+   }
+  },
+  "ffec-framelift-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-frames-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-gcskip-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 1000,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x705f778"
+   ],
+   "routes": {
+    "graft": 1
+   }
+  },
+  "ffec-hb-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "array": 1
+   },
+   "rvas": [
+    "0x7149f60"
+   ],
+   "routes": {
+    "graft": 1
+   }
+  },
+  "ffec-homemusic-logic": {
+   "shipped": true,
+   "delayed": true,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [
+    "addressables-wait"
+   ],
+   "ops": {
+    "array": 9
+   },
+   "rvas": [
+    "0x1374bac",
+    "0x1477598",
+    "0x1478ab4",
+    "0x150d1c8",
+    "0x150d42c",
+    "0x150d5a4",
+    "0x150d734",
+    "0x150d774",
+    "0x150dbd8",
+    "0x150dd44",
+    "0x150df48",
+    "0x150e110",
+    "0x1757aec",
+    "0x20276b8",
+    "0x2027740",
+    "0x705f778",
+    "0x728d764"
+   ],
+   "routes": {
+    "graft": 16,
+    "swap": 1
+   }
+  },
+  "ffec-homewisp-logic": {
+   "shipped": true,
+   "delayed": true,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [
+    "addressables-wait"
+   ],
+   "ops": {},
+   "rvas": [
+    "0x20276b8",
+    "0x2027740"
+   ],
+   "routes": {
+    "swap": 1,
+    "graft": 1
+   }
+  },
+  "ffec-hudmirror-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-hudstationary-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-lbskip-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 9,
+    "array": 10
+   },
+   "rvas": [
+    "0x1510440",
+    "0x1510750",
+    "0x7149f60",
+    "0xd340b0",
+    "0xd37aac",
+    "0xd37dcc",
+    "0xd64eb4",
+    "0xd65318",
+    "0xd65894",
+    "0xd65e24",
+    "0xde5c5c",
+    "0xf137c8",
+    "0xf15944",
+    "0xf50b08",
+    "0xf52244",
+    "0xfbb4e8",
+    "0xfbb4f8",
+    "0xfbb548",
+    "0xfbb6bc",
+    "0xfbb86c",
+    "0xfbb9ec"
+   ],
+   "routes": {
+    "graft": 15,
+    "swap": 6
+   }
+  },
+  "ffec-maxdamage-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "call": 1,
+    "array": 7
+   },
+   "rvas": [
+    "0x10d9410",
+    "0x1db783c",
+    "0x1dd2bd8",
+    "0x2bf1668",
+    "0x2bf16f0",
+    "0xe70004",
+    "0xe70604",
+    "0xf0a58c",
+    "0xf15944"
+   ],
+   "routes": {
+    "skip": 1,
+    "swap": 3,
+    "graft": 5
+   }
+  },
+  "ffec-menu-build-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 1,
+    "call": 4
+   },
+   "rvas": [
+    "0x70609d0",
+    "0x7060d94",
+    "0x7062008",
+    "0x729d71c",
+    "0x8f63e4"
+   ],
+   "routes": {
+    "skip": 5
+   }
+  },
+  "ffec-menu-probe-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-misc-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 10
+   },
+   "rvas": [
+    "0x20276b8",
+    "0x2027740",
+    "0x2028f3c",
+    "0x228fd0",
+    "0x22924c",
+    "0x2292b4",
+    "0x4cdc98",
+    "0x4d2eec",
+    "0x4d3b3c",
+    "0x4d42ac",
+    "0x577df0",
+    "0x7149f60",
+    "0x728d764"
+   ],
+   "routes": {
+    "graft": 9,
+    "swap": 3,
+    "skip": 1
+   }
+  },
+  "ffec-modstab-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 12,
+    "array": 8
+   },
+   "rvas": [
+    "0x1588c08",
+    "0x1588e40",
+    "0x1589980",
+    "0x158a1b0",
+    "0x170140c",
+    "0x1701d10",
+    "0x1704c14",
+    "0x1704e1c",
+    "0x1705434",
+    "0x1705c44",
+    "0x1705dec",
+    "0x170612c",
+    "0x170c26c",
+    "0x705f778",
+    "0x7149f60",
+    "0x7b31e4",
+    "0x7b3b84",
+    "0x7b3d1c",
+    "0x8edbd0",
+    "0x8edecc",
+    "0x8f27fc",
+    "0x8f29f4"
+   ],
+   "routes": {
+    "skip": 1,
+    "swap": 6,
+    "graft": 15
+   }
+  },
+  "ffec-navdiag-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 3,
+    "call": 4,
+    "array": 5
+   },
+   "rvas": [
+    "0x1704c14",
+    "0x1704e1c",
+    "0x1705dec",
+    "0x7060b10",
+    "0x70666b4",
+    "0x7149584",
+    "0x7149f60",
+    "0x72c5310",
+    "0x72c547c",
+    "0x72c5ba4",
+    "0x72c5cfc",
+    "0x8f27fc",
+    "0x8f29f4"
+   ],
+   "routes": {
+    "graft": 2,
+    "swap": 4,
+    "skip": 7
+   }
+  },
+  "ffec-partyshare-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "array": 5
+   },
+   "rvas": [
+    "0x1c5ca88",
+    "0x1d1b594",
+    "0x23a8008",
+    "0x49f2d40",
+    "0x49f41f4",
+    "0x49f4ad8",
+    "0x49f4f6c",
+    "0x7149f60",
+    "0x8f29f4"
+   ],
+   "routes": {
+    "graft": 3,
+    "skip": 5,
+    "swap": 1
+   }
+  },
+  "ffec-quietstart-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-reunionpc-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 1000,
+   "signals": [],
+   "ops": {
+    "attach": 2,
+    "call": 2,
+    "array": 3
+   },
+   "rvas": [
+    "0x10ee838",
+    "0x1374bac",
+    "0x13c3ec0",
+    "0x13c8dd8",
+    "0x15d4edc",
+    "0x1741a04",
+    "0x195ea04",
+    "0x1a8735c",
+    "0x1a8a32c",
+    "0x1b15a14",
+    "0x1b24bb4",
+    "0x1b24c10",
+    "0x1b2537c",
+    "0x1b25a64",
+    "0x1b35e54",
+    "0x1b58260",
+    "0x1b596e8",
+    "0x1cf0590",
+    "0x1edff30",
+    "0x1ee0140",
+    "0x1fc7b88",
+    "0x20656b4",
+    "0x2b791a4",
+    "0x2d58fc",
+    "0x2d5ab4",
+    "0x321044",
+    "0x66d434",
+    "0x705f54",
+    "0x71d6ec",
+    "0x71d838",
+    "0x71e15c",
+    "0x71e29c",
+    "0x71e96c",
+    "0x71ea40",
+    "0x71ecd8",
+    "0x71ed74",
+    "0x7b3d1c",
+    "0x83d158",
+    "0xa11318",
+    "0xa1d388",
+    "0xa1d3c8",
+    "0xa1d43c",
+    "0xd63e2c",
+    "0xd65894",
+    "0xe65ebc",
+    "0xf15944"
+   ],
+   "routes": {
+    "graft": 29,
+    "swap": 12,
+    "skip": 5
+   }
+  },
+  "ffec-reuniontitle-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x728d764",
+    "0xa0cec4",
+    "0xa0d33c",
+    "0xa0d4cc",
+    "0xa0da98"
+   ],
+   "routes": {
+    "swap": 3,
+    "graft": 2
+   }
+  },
+  "ffec-scoredungeon-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "array": 3
+   },
+   "rvas": [
+    "0x9397e8",
+    "0xab9a98",
+    "0xac7738"
+   ],
+   "routes": {
+    "swap": 2,
+    "graft": 1
+   }
+  },
+  "ffec-shopcols-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 1000,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x1b32c54",
+    "0x1b32e0c",
+    "0x1b32e54",
+    "0x1b3675c",
+    "0x1b37af8",
+    "0x1b3cb1c",
+    "0x1b3ccd4",
+    "0x1b3cd1c"
+   ],
+   "routes": {
+    "swap": 3,
+    "graft": 5
+   }
+  },
+  "ffec-size-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-solocards-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [],
+   "routes": {}
+  },
+  "ffec-speedprobe-logic": {
+   "shipped": false,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {
+    "attach": 12
+   },
+   "rvas": [
+    "0x1d49680",
+    "0x1d4983c",
+    "0x2037dc",
+    "0x3191f84",
+    "0x7012368",
+    "0x7018024",
+    "0x7066e64",
+    "0x706706c",
+    "0x707db54",
+    "0x7149f60",
+    "0x72c5310",
+    "0x72c547c"
+   ],
+   "routes": {
+    "skip": 11,
+    "graft": 1
+   }
+  },
+  "ffec-story-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": true,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 12,
+    "array": 20
+   },
+   "rvas": [
+    "0x1477844",
+    "0x14783ec",
+    "0x147871c",
+    "0x1478ab4",
+    "0x1704f9c",
+    "0x18fd5e4",
+    "0x18fda78",
+    "0x18fe418",
+    "0x18fe538",
+    "0x18fe5f8",
+    "0x19017c0",
+    "0x7149f60",
+    "0x7a16c8",
+    "0x7a179c",
+    "0x7a1864",
+    "0x7a193c",
+    "0x7a19d8",
+    "0x8f27fc",
+    "0x8f29f4",
+    "0xab5e14",
+    "0xac3fac",
+    "0xad4018",
+    "0xb4a900",
+    "0xb4fee0",
+    "0xbb7dc4",
+    "0xbf0474",
+    "0xbf04c8",
+    "0xf2d724",
+    "0xf3bf48",
+    "0xf3da98",
+    "0xf7fdb0",
+    "0xf7fedc",
+    "0xf7ff7c",
+    "0xfbb548",
+    "0xfbb6bc"
+   ],
+   "routes": {
+    "graft": 18,
+    "skip": 8,
+    "swap": 9
+   }
+  },
+  "ffec-storysynopsis-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 0,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x18fe418",
+    "0x709ce58",
+    "0x728d764"
+   ],
+   "routes": {
+    "graft": 2,
+    "swap": 1
+   }
+  },
+  "ffec-swapspeed-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 1000,
+   "signals": [],
+   "ops": {},
+   "rvas": [
+    "0x220674",
+    "0xd3df88",
+    "0xe7279c"
+   ],
+   "routes": {
+    "swap": 1,
+    "graft": 2
+   }
+  },
+  "ffec-turbo-logic": {
+   "shipped": true,
+   "delayed": false,
+   "uses_pump": false,
+   "delay_ms": 2000,
+   "signals": [],
+   "ops": {
+    "attach": 2,
+    "call": 1
+   },
+   "rvas": [
+    "0xdb2eb8",
+    "0xf0a58c",
+    "0xf139f8",
+    "0xf15944"
+   ],
+   "routes": {
+    "graft": 3,
+    "skip": 1
+   }
+  }
+ }
+}

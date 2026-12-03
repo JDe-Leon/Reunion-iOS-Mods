@@ -40,6 +40,10 @@
 #include <mach/arm/thread_status.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
+#include <mach-o/nlist.h>
+#include <sys/sysctl.h>
+#include <sys/mman.h>
+#include <libkern/OSCacheControl.h>
 #include <objc/runtime.h>
 #include <objc/message.h>
 
@@ -55,14 +59,26 @@
 #define POST_BOOT_BAND_MS   3000.0        /* keep logging new band candidates until this long after boot-done */
 #define SETTLE_KILL_MS      500.0         /* release the gadget once no new freeze for this long */
 #define POST_GADGET_SCAN_MS 3000.0        /* keep scanning this long after gadget load to catch stragglers */
+#define KILL_GUARD_MS       40000.0       /* keep the FAST scan open until here regardless of gadget load: the active
+                                           * kill-loop monitor respawns with a fresh tid AFTER the gadget loads (~16s)
+                                           * and fires its integrity kill ~33s, so a scan window that closes 3s post-
+                                           * gadget (~19s) never sees the respawn. Fast-scan through 40s so pc_in_band
+                                           * freezes the respawned monitor on sight before it can kill. 40<45s backstop. */
 #define FORCE_FREEZE_MS     16000.0       /* gadget-load gate backstop */
 #define GADGET_PATH      "@executable_path/Frameworks/FridaGadget.dylib"
 #define STRIP_PAC(p)     ((uint64_t)(p) & 0x0000007fffffffffULL)
 
 static char g_log[1200];
+static char g_ffdir[1200];
 static pthread_mutex_t g_lk = PTHREAD_MUTEX_INITIALIZER;
 static void set_paths(void){ const char*h=getenv("HOME"); const char*b=(h&&*h)?h:"/tmp";
- snprintf(g_log,sizeof g_log,"%s/Documents/ffwrap.log",b); }
+ snprintf(g_log,sizeof g_log,"%s/Documents/ffwrap.log",b);
+ snprintf(g_ffdir,sizeof g_ffdir,"%s/Documents/ffec",b); }
+/* A/B sentinels (create/remove in Documents/ffec, no reinstall): "no-killguard" reverts the fast scan to
+ * close ~3s after gadget load (quiet during the gadget JIT brk handshake); "no-pcband" disables the
+ * PC-in-band freeze (known-tid only). Read once at init. */
+static int sentinel(const char*name){ char p[1320]; snprintf(p,sizeof p,"%s/%s",g_ffdir,name); return access(p,F_OK)==0; }
+static int g_no_killguard=0, g_no_pcband=0;
 static void wstr(const char *s){ pthread_mutex_lock(&g_lk);
  int fd=open(g_log,O_WRONLY|O_APPEND|O_CREAT,0644); if(fd>=0){ (void)!write(fd,s,strlen(s)); close(fd);} pthread_mutex_unlock(&g_lk); }
 static double now_ms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec*1000.0 + t.tv_nsec/1e6; }
@@ -94,6 +110,10 @@ static int g_loaderhang_dumped = 0;              /* one-shot guard */
 #define MAX_IMGS 320
 static struct { uint64_t lo, hi; char name[48]; } g_imgs[MAX_IMGS];
 static int g_nimgs = 0;
+/* TXM JIT-bridge diagnostic counters (declared early so defend()'s [alive] line can print them). c_* = total
+ * calls to each hooked VM fn; g_prep = brk prepares issued; g_skip = prepare calls skipped by the fresh guard. */
+static atomic_int g_prep=0, g_skip=0, g_remap=0;
+static atomic_int c_mvp=0, c_vp=0, c_mp=0, c_mvr=0, c_vr=0, c_mva=0, c_va=0, c_mm=0;
 /* Snapshot loaded images (basename + __TEXT span) ONCE, early, so the hang dump can symbolize without any
  * dyld call. Covers libsystem/Foundation/UIKit/UF (the frames that reveal blocked-on-what); a gum frame in
  * an image not yet registered falls through to a raw address. */
@@ -302,7 +322,7 @@ static void *defend(void *_){
   }
 
   /* scan through boot and a window after the gadget loads (catch stragglers); 45s hard backstop */
-  int phase=((!atomic_load(&g_gadget_loaded) || (now-g_gadget_loaded_ms)<POST_GADGET_SCAN_MS) && (elapsed<45000.0));
+  int phase=((!atomic_load(&g_gadget_loaded) || (now-g_gadget_loaded_ms)<POST_GADGET_SCAN_MS || (!g_no_killguard && elapsed<KILL_GUARD_MS)) && (elapsed<45000.0));
 
   thread_act_array_t arr=0; mach_msg_type_number_t n=0;
   if(phase && g_uf && task_threads(mach_task_self(),&arr,&n)==KERN_SUCCESS){
@@ -324,8 +344,15 @@ static void *defend(void *_){
      * the kill loop (+0xac6eff0) -- never parks, so a "wait until it parks" gate permanently spares exactly
      * the thread that fires the title kill (iPhone16PM / iOS 27.2). named + spare_region carve-outs protect
      * legit engine workers; the 12s arm keeps this strictly post-boot. */
-    if(armed && known && !named && !in_set(g_susp,g_nsusp,tid)){
-     uint64_t cur_pc=ufrel(thread_pc(th));
+    uint64_t cur_pc=ufrel(thread_pc(th));
+    /* Freeze on sight. `known` (pre-recorded tid, matched via lr) catches the parked home monitor. But the ACTIVE
+     * kill-loop monitor (+0xac6e/+0xac70) RESPAWNS with fresh tids (seen 32x in the band across a session), so its
+     * recorded tid goes stale and `known` misses it every run (log proof: 49 freezes, 0 ever ACTIVE) -> it survives
+     * to fire the ~33s title kill. So also freeze any thread whose PC is ACTIVELY in the kill band right now, minus
+     * the named + spare-region carve-outs that protect legit engine workers. This is the "parked OR active" the
+     * header always intended; `known` alone only ever delivered "parked". */
+    int pc_in_band=(!g_no_pcband && cur_pc>=BAND_LO && cur_pc<BAND_HI && !spare_region(cur_pc));
+    if(armed && !named && !in_set(g_susp,g_nsusp,tid) && (known || pc_in_band)){
      kern_return_t kr=thread_suspend(th);
      if(kr==KERN_SUCCESS){ if(g_nsusp<1024) g_susp[g_nsusp++]=tid; kills++; last_kill_ms=now_ms();
       char b[200]; snprintf(b,sizeof b,"[susp] %.1f tid=%llu pc=+0x%llx kr=0 FROZEN (#%d)%s\n",now_ms(),(unsigned long long)tid,(unsigned long long)cur_pc,kills,cur_pc==~0ULL?" parked":" ACTIVE"); wstr(b); }
@@ -346,7 +373,12 @@ static void *defend(void *_){
    g_loaderhang_dumped=1; dump_loader_backtrace();
   }
 
-  double t=now_ms(); if(t-lasthb>=3000.0){ char b[128]; snprintf(b,sizeof b,"[alive] +%.1fs suspended=%d armed=%d ui=%d%s\n",(t-t0)/1000.0,kills,armed,atomic_load(&g_ui_active),phase?"":" [idle]"); wstr(b); lasthb=t; }
+  double t=now_ms(); if(t-lasthb>=3000.0){ char b[256];
+   snprintf(b,sizeof b,"[alive] +%.1fs suspended=%d armed=%d ui=%d%s vm[mvp=%d vp=%d mp=%d mvr=%d vr=%d mva=%d va=%d mm=%d] prep=%d skip=%d\n",
+    (t-t0)/1000.0,kills,armed,atomic_load(&g_ui_active),phase?"":" [idle]",
+    atomic_load(&c_mvp),atomic_load(&c_vp),atomic_load(&c_mp),atomic_load(&c_mvr),atomic_load(&c_vr),
+    atomic_load(&c_mva),atomic_load(&c_va),atomic_load(&c_mm),atomic_load(&g_prep),atomic_load(&g_skip));
+   wstr(b); lasthb=t; }
   usleep(phase?2000:3000000);
  }
  return 0;
@@ -360,6 +392,250 @@ static void my_exit(int c){ logbt("exit",c); } static void my__exit(int c){ logb
 #define DYLD_INTERPOSE(_r,_e) __attribute__((used)) static struct{const void*r;const void*e;} \
  _ip_##_e __attribute__((section("__DATA,__interpose")))={(const void*)(unsigned long)&_r,(const void*)(unsigned long)&_e};
 DYLD_INTERPOSE(my_exit,exit) DYLD_INTERPOSE(my__exit,_exit) DYLD_INTERPOSE(my_abort,abort)
+
+/* ================= TXM gadget JIT bridge (gadget-SCOPED fishhook; Apparition design A) =================
+ * [loaderhang] proved gum spins retrying inside its own initializer because its freshly-protected RX code
+ * pages won't execute under TXM (A17/A18, iOS26/27) until the debugger prepares them (brk #0xf00d). gum
+ * reaches the kernel via libSystem IMPORTS (confirmed: mach_vm_protect/allocate/remap are undefined symbols,
+ * not direct svc), and the loaded slice is plain arm64 (no __auth_got PAC), so we rebind ONLY FridaGadget's
+ * mach_vm_protect import (classic fishhook) and, when gum flips a region to include EXECUTE, issue the brk
+ * prepare on that still-empty RX region -- the proven JIT26 shape (gum's order is allocate -> remap RW alias
+ * -> protect RX -> write via alias -> execute, so protect-RX lands before any code write: no clobber).
+ * Installed from a dyld add-image callback that fires ONLY for the gadget, so NOTHING runs during boot (that
+ * was what killed the process-wide DYLD_INTERPOSE build). P_TRACED-guarded: brk with no debugger = SIGTRAP. */
+
+/* mach/mach_vm.h is #error-guarded on the iOS SDK; the functions exist in libSystem -- declare them.
+ * (vm_* non-mach variants + vm_remap come from <mach/mach.h> already.) */
+extern kern_return_t mach_vm_protect(vm_map_t, mach_vm_address_t, mach_vm_size_t, boolean_t, vm_prot_t);
+extern kern_return_t mach_vm_allocate(vm_map_t, mach_vm_address_t*, mach_vm_size_t, int);
+extern kern_return_t mach_vm_remap(vm_map_t, mach_vm_address_t*, mach_vm_size_t, mach_vm_offset_t, int,
+  vm_map_t, mach_vm_address_t, boolean_t, vm_prot_t*, vm_prot_t*, vm_inherit_t);
+
+/* P_TRACED (JIT attached) guard -- never brk without a debugger serving it. */
+static int traced(void){ struct kinfo_proc ip; size_t sz=sizeof ip; int mib[4]={CTL_KERN,KERN_PROC,KERN_PROC_PID,getpid()};
+ memset(&ip,0,sizeof ip); if(sysctl(mib,4,&ip,&sz,0,0)!=0) return 0; return (ip.kp_proc.p_flag & P_TRACED)!=0; }
+
+/* brk #0xf00d ABI (Apparition core/src/jit.rs + JITProbe). x0/x1/x2 are already in place by AAPCS. */
+__attribute__((naked,noinline)) static void* jit26_prepare(void* base, size_t len){        /* x16=1  : prepare [base,base+len) RX. x0=base ok / 0 fail; INVALID ENDS SESSION */
+ __asm__ volatile("mov x16, #1\n\tbrk #0xf00d\n\tret\n\t"); }
+__attribute__((used,naked,noinline)) static long jit26_textcopy(void* dst, const void* src, unsigned long n){ /* x16=0x4150: debugger copies n<=4096 bytes src->dst (VM_PROT_COPY). HARD-DISABLED: kept compiled, never called */
+ __asm__ volatile("movz x16, #0x4150\n\tbrk #0xf00d\n\tret\n\t"); }
+
+#define JIT_PAGE 0x4000ULL
+static int g_jbudget=0;
+static uint64_t g_gadget_text_lo=0, g_gadget_text_hi=0;  /* the gadget's own __TEXT, set in on_add_image */
+static kern_return_t (*real_mach_vm_protect)(vm_map_t,mach_vm_address_t,mach_vm_size_t,boolean_t,vm_prot_t)=0;
+static kern_return_t (*real_vm_protect)(vm_map_t,vm_address_t,vm_size_t,boolean_t,vm_prot_t)=0;
+static int          (*real_mprotect)(void*,size_t,int)=0;
+static kern_return_t (*real_mach_vm_remap)(vm_map_t,mach_vm_address_t*,mach_vm_size_t,mach_vm_offset_t,int,
+  vm_map_t,mach_vm_address_t,boolean_t,vm_prot_t*,vm_prot_t*,vm_inherit_t)=0;
+static kern_return_t (*real_vm_remap)(vm_map_t,vm_address_t*,vm_size_t,vm_address_t,int,
+  vm_map_t,vm_address_t,boolean_t,vm_prot_t*,vm_prot_t*,vm_inherit_t)=0;
+static kern_return_t (*real_mach_vm_allocate)(vm_map_t,mach_vm_address_t*,mach_vm_size_t,int)=0;
+static kern_return_t (*real_vm_allocate)(vm_map_t,vm_address_t*,vm_size_t,int)=0;
+static void* (*real_mmap)(void*,size_t,int,int,int,off_t)=0;
+
+/* budgeted log line, timestamp prepended; <=3 %llx args */
+static void jlog(const char* fmt, uint64_t a, uint64_t b, uint64_t c){ if(g_jbudget++>=140) return;
+ char s[220]; int k=snprintf(s,sizeof s,"%.1f ",now_ms());
+ snprintf(s+k,sizeof s-k,fmt,(unsigned long long)a,(unsigned long long)b,(unsigned long long)c); wstr(s); }
+
+/* safe 4-byte read; *ok=0 if the page is unreadable (distinguish from a genuine zero word) */
+static uint32_t rd32ok(uint64_t a,int*ok){ uint32_t v=0; vm_size_t got=0;
+ if(vm_read_overwrite(mach_task_self(),(vm_address_t)a,sizeof v,(vm_address_t)&v,&got)==KERN_SUCCESS && got==sizeof v){*ok=1;return v;} *ok=0; return 0; }
+
+/* [lo,hi) overlaps any loaded image __TEXT (init snapshot) or the gadget's __TEXT -> never prepare (would zero real code) */
+static int range_hits_text(uint64_t lo, uint64_t hi){
+ for(int i=0;i<g_nimgs;i++) if(lo<g_imgs[i].hi && g_imgs[i].lo<hi) return 1;
+ if(g_gadget_text_hi && lo<g_gadget_text_hi && g_gadget_text_lo<hi) return 1;
+ return 0;
+}
+
+/* Prepare an executable range ONLY if every page is fresh (readable AND all-zero first word) and no page sits
+ * inside any __TEXT. If anything is off, SKIP the whole call and log it -- no partial prepare, no two-brk restore
+ * race. Prepares in <=1024-page (16 MiB) chunks so a large range is never truncated. P_TRACED-guarded: brk with
+ * no debugger = SIGTRAP, so if the JIT session has detached we simply skip (game hangs as before, never crashes). */
+static void prepare_exec_range(uint64_t addr, uint64_t size){
+ if(!traced()){ jlog("[jitprep] SKIP not-traced addr=0x%llx len=0x%llx\n",addr,size,0); return; }
+ uint64_t base=addr & ~(JIT_PAGE-1);
+ uint64_t end=(addr+size+JIT_PAGE-1) & ~(JIT_PAGE-1);
+ if(end<=base) return;
+ uint64_t len=end-base, npages=len/JIT_PAGE;
+ if(base==0 || len==0) return;                 /* x0=0 would mean "allocate pool" to the debugger -- never that */
+ if(range_hits_text(base,end)){ atomic_fetch_add(&g_skip,1); jlog("[jitprep] SKIP __TEXT base=0x%llx len=0x%llx\n",base,len,0); return; }
+ /* scan ALL pages first: each must be readable and zero, or we skip the entire call */
+ for(uint64_t i=0;i<npages;i++){ int ok=0; uint32_t w=rd32ok(base+i*JIT_PAGE,&ok);
+  if(!ok){ atomic_fetch_add(&g_skip,1); jlog("[jitprep] SKIP unreadable base=0x%llx page=0x%llx\n",base,base+i*JIT_PAGE,0); return; }
+  if(w!=0){ atomic_fetch_add(&g_skip,1); jlog("[jitprep] SKIP nonzero base=0x%llx page=0x%llx word=0x%llx\n",base,base+i*JIT_PAGE,(uint64_t)w); return; }
+ }
+ /* all fresh -> prepare in <=1024-page chunks until the whole range is done (never truncate) */
+ for(uint64_t done=0; done<npages; ){
+  uint64_t chunk=npages-done; if(chunk>1024) chunk=1024;
+  uint64_t cbase=base+done*JIT_PAGE, clen=chunk*JIT_PAGE;
+  void* r=jit26_prepare((void*)(uintptr_t)cbase,(size_t)clen);
+  atomic_fetch_add(&g_prep,1);
+  jlog("[jitprep] base=0x%llx len=0x%llx x0=0x%llx\n",cbase,clen,(uint64_t)(uintptr_t)r);
+  done+=chunk;
+ }
+}
+
+/* RX flips through all three libSystem entries gum can use (mach_vm_protect / vm_protect / mprotect -- gum_try_mprotect
+ * on Darwin calls mprotect). real call first; prepare only on success, EXECUTE requested, own-task, set_maximum==FALSE. */
+static kern_return_t my_mach_vm_protect(vm_map_t task, mach_vm_address_t addr, mach_vm_size_t size, boolean_t set_max, vm_prot_t prot){
+ atomic_fetch_add(&c_mvp,1);
+ kern_return_t kr = real_mach_vm_protect ? real_mach_vm_protect(task,addr,size,set_max,prot) : mach_vm_protect(task,addr,size,set_max,prot);
+ if(kr==KERN_SUCCESS && !set_max && (prot & VM_PROT_EXECUTE) && task==mach_task_self()) prepare_exec_range((uint64_t)addr,(uint64_t)size);
+ return kr;
+}
+static kern_return_t my_vm_protect(vm_map_t task, vm_address_t addr, vm_size_t size, boolean_t set_max, vm_prot_t prot){
+ atomic_fetch_add(&c_vp,1);
+ kern_return_t kr = real_vm_protect ? real_vm_protect(task,addr,size,set_max,prot) : vm_protect(task,addr,size,set_max,prot);
+ if(kr==KERN_SUCCESS && !set_max && (prot & VM_PROT_EXECUTE) && task==mach_task_self()) prepare_exec_range((uint64_t)addr,(uint64_t)size);
+ return kr;
+}
+static int my_mprotect(void* addr, size_t len, int prot){
+ atomic_fetch_add(&c_mp,1);
+ int rc = real_mprotect ? real_mprotect(addr,len,prot) : mprotect(addr,len,prot);
+ if(rc==0 && (prot & PROT_EXEC)) prepare_exec_range((uint64_t)(uintptr_t)addr,(uint64_t)len);
+ return rc;
+}
+/* mmap can hand back executable memory directly (PROT_EXEC / MAP_JIT). gum's import list didn't show it, but
+ * count+prepare anyway so the trace is complete and nothing executable slips past unprepared. */
+static void* my_mmap(void* addr, size_t len, int prot, int flags, int fd, off_t off){
+ atomic_fetch_add(&c_mm,1);
+ void* r = real_mmap ? real_mmap(addr,len,prot,flags,fd,off) : mmap(addr,len,prot,flags,fd,off);
+ if(r && r!=MAP_FAILED){ jlog("[mmap] prot=0x%llx flags=0x%llx addr=0x%llx\n",(uint64_t)(uint32_t)prot,(uint64_t)(uint32_t)flags,(uint64_t)(uintptr_t)r);
+  if(prot & PROT_EXEC) prepare_exec_range((uint64_t)(uintptr_t)r,(uint64_t)len); }
+ return r;
+}
+/* gum's dual-mapping: alloc RX pool -> remap an RW ALIAS for writing -> exec from the RX. The RX side is created
+ * with EXECUTE in cur/max here (no later protect flip -- which is why the protect hooks never fired on A18). So
+ * prepare when the resulting mapping is executable. Log every remap with its prot either way (trace). */
+static kern_return_t my_mach_vm_remap(vm_map_t tt, mach_vm_address_t* ta, mach_vm_size_t size, mach_vm_offset_t mask,
+  int flags, vm_map_t st, mach_vm_address_t sa, boolean_t copy, vm_prot_t* cur, vm_prot_t* max, vm_inherit_t inh){
+ atomic_fetch_add(&c_mvr,1);
+ kern_return_t kr = real_mach_vm_remap ? real_mach_vm_remap(tt,ta,size,mask,flags,st,sa,copy,cur,max,inh)
+                                        : mach_vm_remap(tt,ta,size,mask,flags,st,sa,copy,cur,max,inh);
+ if(kr==KERN_SUCCESS && ta){ atomic_fetch_add(&g_remap,1);
+  int ex=((cur?*cur:0)|(max?*max:0))&VM_PROT_EXECUTE;
+  jlog("[jitremap] dest=0x%llx src=0x%llx size=0x%llx\n",(uint64_t)*ta,(uint64_t)sa,(uint64_t)size);
+  jlog("[jitremap] flags=0x%llx cur=0x%llx max=0x%llx\n",(uint64_t)(uint32_t)flags,(uint64_t)(cur?*cur:0),(uint64_t)(max?*max:0));
+  if(ex) jlog("[jitremap] EXEC dest=0x%llx size=0x%llx\n",(uint64_t)*ta,(uint64_t)size,0);
+  if(ex && tt==mach_task_self()) prepare_exec_range((uint64_t)*ta,(uint64_t)size); }
+ return kr;
+}
+static kern_return_t my_vm_remap(vm_map_t tt, vm_address_t* ta, vm_size_t size, vm_address_t mask,
+  int flags, vm_map_t st, vm_address_t sa, boolean_t copy, vm_prot_t* cur, vm_prot_t* max, vm_inherit_t inh){
+ atomic_fetch_add(&c_vr,1);
+ kern_return_t kr = real_vm_remap ? real_vm_remap(tt,ta,size,mask,flags,st,sa,copy,cur,max,inh)
+                                   : vm_remap(tt,ta,size,mask,flags,st,sa,copy,cur,max,inh);
+ if(kr==KERN_SUCCESS && ta){ atomic_fetch_add(&g_remap,1);
+  int ex=((cur?*cur:0)|(max?*max:0))&VM_PROT_EXECUTE;
+  jlog("[vmremap] dest=0x%llx src=0x%llx size=0x%llx\n",(uint64_t)*ta,(uint64_t)sa,(uint64_t)size);
+  jlog("[vmremap] flags=0x%llx cur=0x%llx max=0x%llx\n",(uint64_t)(uint32_t)flags,(uint64_t)(cur?*cur:0),(uint64_t)(max?*max:0));
+  if(ex) jlog("[vmremap] EXEC dest=0x%llx size=0x%llx\n",(uint64_t)*ta,(uint64_t)size,0);
+  if(ex && tt==mach_task_self()) prepare_exec_range((uint64_t)*ta,(uint64_t)size); }
+ return kr;
+}
+/* trace-only: mach_vm_allocate/vm_allocate return RW (VM_PROT_DEFAULT) regions, so they can't be prepared here --
+ * but logging them shows whether gum's loop is an allocate it keeps retrying (the missing piece on the A18 run). */
+static kern_return_t my_mach_vm_allocate(vm_map_t t, mach_vm_address_t* a, mach_vm_size_t size, int flags){
+ atomic_fetch_add(&c_mva,1);
+ kern_return_t kr = real_mach_vm_allocate ? real_mach_vm_allocate(t,a,size,flags) : mach_vm_allocate(t,a,size,flags);
+ if(t==mach_task_self()) jlog("[vmalloc] mach flags=0x%llx addr=0x%llx size=0x%llx\n",(uint64_t)(uint32_t)flags,(uint64_t)(a?*a:0),(uint64_t)size);
+ return kr;
+}
+static kern_return_t my_vm_allocate(vm_map_t t, vm_address_t* a, vm_size_t size, int flags){
+ atomic_fetch_add(&c_va,1);
+ kern_return_t kr = real_vm_allocate ? real_vm_allocate(t,a,size,flags) : vm_allocate(t,a,size,flags);
+ if(t==mach_task_self()) jlog("[vmalloc] vm flags=0x%llx addr=0x%llx size=0x%llx\n",(uint64_t)(uint32_t)flags,(uint64_t)(a?*a:0),(uint64_t)size);
+ return kr;
+}
+
+/* ---- minimal fishhook: rebind named imports in ONE image. Classic indirect-symtab method; valid on
+ * chained-fixups arm64 binaries (LC_SYMTAB/LC_DYSYMTAB + section reserved1 are still emitted). ---- */
+struct rbind { const char* name; void* repl; void** orig; };
+static void rebind_image(const struct mach_header_64* mh, intptr_t slide, struct rbind* b, int nb){
+ const struct symtab_command* sc=0; const struct dysymtab_command* dc=0; uint64_t le=0; int have_le=0;
+ const uint8_t* p=(const uint8_t*)mh + sizeof(struct mach_header_64);
+ for(uint32_t i=0;i<mh->ncmds;i++){ const struct load_command* lc=(const struct load_command*)p;
+  if(lc->cmd==LC_SEGMENT_64){ const struct segment_command_64* s=(const struct segment_command_64*)lc;
+   if(strcmp(s->segname,"__LINKEDIT")==0){ le=(uint64_t)slide + s->vmaddr - s->fileoff; have_le=1; } }
+  else if(lc->cmd==LC_SYMTAB) sc=(const struct symtab_command*)lc;
+  else if(lc->cmd==LC_DYSYMTAB) dc=(const struct dysymtab_command*)lc;
+  p+=lc->cmdsize; }
+ if(!sc||!dc||!have_le) return;
+ const struct nlist_64* symtab=(const struct nlist_64*)(uintptr_t)(le + sc->symoff);
+ const char* strtab=(const char*)(uintptr_t)(le + sc->stroff);
+ const uint32_t* indirect=(const uint32_t*)(uintptr_t)(le + dc->indirectsymoff);
+ p=(const uint8_t*)mh + sizeof(struct mach_header_64);
+ for(uint32_t i=0;i<mh->ncmds;i++){ const struct load_command* lc=(const struct load_command*)p;
+  if(lc->cmd==LC_SEGMENT_64){ const struct segment_command_64* s=(const struct segment_command_64*)lc;
+   const struct section_64* sect=(const struct section_64*)((const uint8_t*)s + sizeof(struct segment_command_64));
+   for(uint32_t j=0;j<s->nsects;j++){ const struct section_64* se=&sect[j];
+    uint32_t t=se->flags & SECTION_TYPE;
+    if(t!=S_LAZY_SYMBOL_POINTERS && t!=S_NON_LAZY_SYMBOL_POINTERS) continue;
+    uint32_t cnt=(uint32_t)(se->size/sizeof(void*));
+    void** slots=(void**)(uintptr_t)((uint64_t)slide + se->addr);
+    const uint32_t* idx=indirect + se->reserved1;
+    for(uint32_t k=0;k<cnt;k++){ uint32_t sym=idx[k];
+     if(sym==INDIRECT_SYMBOL_ABS || sym==INDIRECT_SYMBOL_LOCAL || sym==(INDIRECT_SYMBOL_ABS|INDIRECT_SYMBOL_LOCAL)) continue;
+     const char* nm=strtab + symtab[sym].n_un.n_strx;
+     for(int q=0;q<nb;q++){ if(nm[0]==b[q].name[0] && strcmp(nm,b[q].name)==0){
+       if(b[q].orig && !*b[q].orig) *b[q].orig=slots[k];
+       uint64_t pg=((uint64_t)(uintptr_t)&slots[k]) & ~(JIT_PAGE-1);
+       mach_vm_protect(mach_task_self(),pg,JIT_PAGE,0,VM_PROT_READ|VM_PROT_WRITE);  /* __DATA is RW; harmless */
+       slots[k]=b[q].repl;
+       break; } }
+    }
+   }
+  }
+  p+=lc->cmdsize; }
+}
+
+static int image_is_gadget(const struct mach_header_64* mh){
+ const uint8_t* p=(const uint8_t*)mh + sizeof(struct mach_header_64);
+ for(uint32_t i=0;i<mh->ncmds;i++){ const struct load_command* lc=(const struct load_command*)p;
+  if(lc->cmd==LC_ID_DYLIB){ const struct dylib_command* d=(const struct dylib_command*)lc;
+   const char* nm=(const char*)lc + d->dylib.name.offset; return strstr(nm,"FridaGadget")?1:0; }
+  p+=lc->cmdsize; }
+ return 0; }
+
+static int g_bridge_installed=0;
+static struct rbind g_binds[]={
+ {"_mach_vm_protect", (void*)my_mach_vm_protect, (void**)&real_mach_vm_protect},
+ {"_vm_protect",      (void*)my_vm_protect,      (void**)&real_vm_protect},
+ {"_mprotect",        (void*)my_mprotect,        (void**)&real_mprotect},
+ {"_mach_vm_remap",   (void*)my_mach_vm_remap,   (void**)&real_mach_vm_remap},
+ {"_vm_remap",        (void*)my_vm_remap,        (void**)&real_vm_remap},
+ {"_mach_vm_allocate",(void*)my_mach_vm_allocate,(void**)&real_mach_vm_allocate},
+ {"_vm_allocate",     (void*)my_vm_allocate,     (void**)&real_vm_allocate},
+ {"_mmap",            (void*)my_mmap,            (void**)&real_mmap},
+};
+/* Gum self-serves TXM page blessing via its OWN brk #0x539 page-plan hypercall (verified 2026-12-02;
+   Apparition 44a0b77+ services it). Our mach_vm_* GOT rebind is OBSOLETE and can make
+   gum_memory_can_remap_writable() return FALSE -> gum leaves its stock path. Default OFF = stock gum.
+   Re-enable with -DJITBRIDGE_REBIND=1. */
+#ifndef JITBRIDGE_REBIND
+#define JITBRIDGE_REBIND 0
+#endif
+static void on_add_image(const struct mach_header* mh0, intptr_t slide){
+ if(g_bridge_installed) return;
+ const struct mach_header_64* mh=(const struct mach_header_64*)mh0;
+ if(!image_is_gadget(mh)) return;
+ g_bridge_installed=1;
+ /* record the gadget's own __TEXT span so prepare_exec_range never zeroes its signed code */
+ { const uint8_t* q=(const uint8_t*)mh + sizeof(struct mach_header_64);
+   for(uint32_t i=0;i<mh->ncmds;i++){ const struct load_command* lc=(const struct load_command*)q;
+    if(lc->cmd==LC_SEGMENT_64){ const struct segment_command_64* s=(const struct segment_command_64*)lc;
+     if(strcmp(s->segname,"__TEXT")==0){ g_gadget_text_lo=(uint64_t)slide+s->vmaddr; g_gadget_text_hi=g_gadget_text_lo+s->vmsize; } }
+    q+=lc->cmdsize; } }
+ int nb = JITBRIDGE_REBIND ? (int)(sizeof g_binds/sizeof g_binds[0]) : 0;
+ rebind_image(mh,slide,g_binds,nb);
+ char b[220]; snprintf(b,sizeof b,"[jitbridge] %.1f FridaGadget; rebind=%s (stock gum, page-plan served by Apparition) text=[0x%llx,0x%llx) traced=%d\n",
+  now_ms(), nb?"ON":"OFF",
+  (unsigned long long)g_gadget_text_lo,(unsigned long long)g_gadget_text_hi,traced()); wstr(b);
+}
 
 /* ---------- load the Frida gadget AFTER defend() has frozen the monitors ---------- */
 static void *gadget_loader(void *_){
@@ -380,9 +656,11 @@ static void *gadget_loader(void *_){
 __attribute__((constructor))
 static void init(void){
  set_paths(); g_start=now_ms(); resolve_uf(); snapshot_images();
+ g_no_killguard=sentinel("no-killguard"); g_no_pcband=sentinel("no-pcband");
  g_main_tid=thread_tid(pthread_mach_thread_np(pthread_self()));
- char hdr[220]; snprintf(hdr,sizeof hdr,"\n=== ffec_wrapper (combo4 defend + event-gate + dlopen gadget) @%.1f UF=0x%llx main_tid=%llu ===\n",now_ms(),(unsigned long long)g_uf,(unsigned long long)g_main_tid); wstr(hdr);
+ char hdr[260]; snprintf(hdr,sizeof hdr,"\n=== ffec_wrapper (combo4 defend + event-gate + dlopen gadget) @%.1f UF=0x%llx main_tid=%llu killguard=%d pcband=%d ===\n",now_ms(),(unsigned long long)g_uf,(unsigned long long)g_main_tid,!g_no_killguard,!g_no_pcband); wstr(hdr);
  register_ui_observers();
+ _dyld_register_func_for_add_image(on_add_image);  /* installs the TXM JIT bridge when FridaGadget loads */
  pthread_t d,g;
  if(pthread_create(&d,0,defend,0)==0) pthread_detach(d);
  if(pthread_create(&g,0,gadget_loader,0)==0) pthread_detach(g);

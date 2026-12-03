@@ -229,7 +229,7 @@
     for (i = 0; i < n; i++) d.add(i * 4).writeS32(v[i]);
     mlog('tabs -> ' + JSON.stringify(v));
   }
-  var pres = null, page = null, want = false, ours = {}, switches = {}, syncing = false, modsOn = false, leaveAt = 0, fitAt = 0, fixes = 0;
+  var pres = null, page = null, want = false, ours = {}, switches = {}, swInner = {}, syncing = false, modsOn = false, leaveAt = 0, fitAt = 0, fixes = 0;
   // opened from a Menu group button: the window's tab list is just MODS (a new array; the game's own one is left alone)
   function onlyMods(h) {
     var n = h.add(0x18).readU32(), d = h.add(0x20), hasGame = false;
@@ -410,7 +410,10 @@
         setText(child(t, NAME), it.label);
         setText(child(t, DESC), it.desc);
         var swT = child(t, 'pfb_out_game_toggle_switch_button'), sw = swT ? comp(swT, 'SwitchButton') : null;
-        if (sw) switches[sw.toString()] = it.key; else mlog('row ' + it.key + ': no switch');
+        if (sw) { switches[sw.toString()] = it.key;
+          // the flip-save hook is on the inner ToggleButton.SetState (a[0]=inner), so key by sw+0x18 too
+          try { var inner = sw.add(0x18).readPointer(); if (!inner.isNull()) swInner[inner.toString()] = it.key; } catch (e) {} }
+        else mlog('row ' + it.key + ': no switch');
         list.push({ t: t, go: goOf(t), sw: sw, it: it });
       } catch (e) { mlog('row ' + it.key + ': ' + (e.stack || e)); }
     });
@@ -654,7 +657,7 @@
     HOOK.attach(base.add(r), { onEnter: function () {
       // the window may be opened again later (Refresh only): put the Game page back and take our rows away first
       try { show(false); Object.keys(ours).forEach(function (k) { ours[k].list.forEach(function (x) { if (alive(x.go)) F.destroy(x.go, NULL); }); }); } catch (e) { mlog('close: ' + e); }
-      want = false; modsOn = false; win = null; titled = false; titleAt = 0; pres = null; page = null; ours = {}; switches = {}; steppers = {}; pipGroups = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
+      want = false; modsOn = false; win = null; titled = false; titleAt = 0; pres = null; page = null; ours = {}; switches = {}; swInner = {}; steppers = {}; pipGroups = {}; volTpl = null; grown = null; leaveAt = 0; fitAt = 0; lateAt = 0; lateSt = null; } });
   });
 
   // main-thread pump (every frame; cheap when idle)
@@ -674,9 +677,17 @@
     } catch (e) { if (fixes++ < 10) mlog('pump: ' + (e.stack || e)); }
   } });
 
-  // switch flips -> flag store
-  HOOK.attach(base.add(0x8f63e4), { onEnter: function (a) {
-    var k = switches[a[0].toString()]; if (!k || !modsOn || syncing) return;
+  // switch flips -> flag store.
+  // The onValueChanged lambda SwitchButton.<Start>b__22_0 (0x8f63e4) is an 8-byte thunk (ungraftable under
+  // TXM: its 12-byte stub would clobber the adjacent TintButton.get_NormalColor), and SwitchButton.SetState
+  // (0x8f6050) is a reloc-unsafe forwarder. Both are dead ends. We hook the INNER ToggleButton.SetState
+  // (0x8edecc) instead - SwitchButton wraps a ToggleButton at field_0x18, and SwitchButton.SetState tail-calls
+  // ToggleButton.SetState(inner, state, animate, _) - which has a clean prologue (grafts cleanly) and fires
+  // ONLY when the value is actually set: a user tap, or our own syncing-wrapped swState. It does NOT fire on
+  // the entrance/visual animation (that's PlayAnimation), so it can't clobber saved state the way a
+  // PlayAnimation hook did. a[0] is the inner ToggleButton (-> swInner map, keyed by sw+0x18), a[1] = new bool.
+  HOOK.attach(base.add(0x8edecc), { onEnter: function (a) {
+    var k = swInner[a[0].toString()]; if (!k || !modsOn || syncing) return;
     var it = ITEMS.filter(function (x) { return x.key === k; })[0], v = (a[1].toInt32() & 1) === 1;
     if (v && it.excl) {
       var others = [it.excl];

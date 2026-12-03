@@ -1,0 +1,148 @@
+# FF7EC iOS 26/27 (TXM) graft mods — session handoff (2026-12-03)
+
+Audience: a Claude session that already knows the FF7EC mod stack (iPad/iOS 17.6.1, Android bridge,
+PC/Reunion). This covers ONLY the A18 / iOS 26-27 **TXM** graft work layered on top of that. Read
+`CLAUDE.md` + `README.md` + the prior handoff `docs/ff7ec-ios-resume-ipa-handoff.md` first.
+
+--------------------------------------------------------------------------------
+## 0. One-paragraph state
+We ship mods on a **re-signed, gum-grafted** UnityFramework so no hook writes `__text` at runtime
+(A18/iOS26-27 "TXM" integrity kills any runtime code-page write at Home first-paint). The known-good
+baseline is **graft126** (boots to Home, full Mods menu works — device-confirmed). This session added two
+fixes on top, shipped as **graft129** (installing on the user's device as of this writeup, bundle push +
+device confirmation still pending):
+1. **Toggle switches now persist** — flip-save hook moved to the graftable inner `ToggleButton.SetState`.
+2. **Steppers now persist** — `NumericStepper.RefreshView` was wrongly cold_home-skipped; force-warmed.
+
+--------------------------------------------------------------------------------
+## 1. IMMEDIATE next step (resume here)
+graft129 IPA is `FF7EC-ship-txm-graft129-unsigned.ipa` (supersedes graft127/128, which are stale — ignore).
+
+1. User installs graft129 (do NOT launch yet, or the stale override crashes it — see §4).
+2. Push the matching bundle + clear log:
+   `py.exe -3.11 -I diag/ios_dev.py push`  (pushes drop/ffec-mods.js → Documents/ffec override)
+   then truncate the log:
+   `py.exe -3.11 -I -c "import sys;sys.path.insert(0,'diag');import ios_dev as x;a=x.connect();a.set_file_contents(x.LOG,b'');print('ok')"`
+   Confirm `py.exe -3.11 -I diag/ios_dev.py status` says "next launch runs: the TESTING COPY".
+3. User relaunches. Verify in `diag/ios_dev.py log 150`:
+   - boots to Home, `built N rows` per category (menu-open OK),
+   - flip a toggle + change a stepper, switch category and back → both STAY,
+   - NO mass `key -> false` cascade on category open (that was the bug we fixed),
+   - pips still save (`shopcols -> 5` etc).
+   If toggles persist but **inverted**, flip the `a[1]&1` read in the `0x8edecc` hook. If a flip still
+   doesn't save, the `0x8edecc` graft/hook didn't install — check `status`/override match and the log for
+   the hook. If Home crashes, `0x8edecc` or `0x7b3b84` is a real cold page (unlikely); re-cold it.
+
+--------------------------------------------------------------------------------
+## 2. Key RVAs (THIS game build only — Unity 2021.3.58f1; a game update invalidates all of these)
+Resolve names from `il2cppdumper/out/script.json`. SwitchButton (outer) wraps an inner **ToggleButton** at
+`field_0x18`; the inner holds the real state.
+
+| RVA | method | role / note |
+|-----|--------|-------------|
+| `0x8f63e4` | SwitchButton.`<Start>b__22_0` | onValueChanged lambda. **8-byte thunk** `ldr s0,[x0,#0x3c]; b 0x8f61d8`. UNGRAFTABLE (12-byte stub would clobber adjacent TintButton.get_NormalColor @0x8f63ec). route=skip. Do not use. |
+| `0x8f61d8` | SwitchButton.PlayAnimation | thunk's tail-call target. Graftable BUT fires on the **entrance/visual animation** too → saving here clobbers state to the animated default. **Do NOT hook for save.** |
+| `0x8f6050` | SwitchButton.SetState | reloc-unsafe forwarder (`ldr x0,[x0,#0x18]; cbz; b 0x8edecc`) to the inner. Ungraftable. |
+| **`0x8edecc`** | **ToggleButton.SetState** | **THE toggle-save hook (graft129).** Clean prologue → grafts. Fires ONLY on a value set (user tap, or our `syncing`-wrapped swState), never on entrance anim. `a[0]` = inner ToggleButton (key via `swInner`, built from `sw+0x18`), `a[1]` = new bool. |
+| **`0x7b3b84`** | **NumericStepper.RefreshView** | **stepper-save hook** (`NS.refresh`, modstab ~L522). Must be **warm** (grafted into IPA) or steppers don't persist. |
+| `0x8EDBD0` | ToggleButtonGroup.Select | pip-save hook (modstab ~L574). Already works. |
+| `0x8f6050` fields | — | SwitchButton.SetState(this, bool state, bool animate, ptr). `field_0x3c` = animation target float (0/1). `field_0x18` = inner ToggleButton. |
+
+Menu-build warm classes (telemetry false-flagged): GlobalMenuModalView/Presenter, OptionModalPresenter/View,
+OptionLeftContent/RightContent, ToggleButtonGroup, **NumericStepper** (added this session).
+
+--------------------------------------------------------------------------------
+## 3. The graft build pipeline (and its two traps)
+Edit per-mod sources in `diag/*-logic.js`, then regenerate + assemble + repack. **Never hand-edit
+`drop/ffec-mods.js`.**
+
+Canonical full regen (ALWAYS pass both `--harvest` and `--cold`):
+```
+rm -f diag/graft_prologues.json
+py.exe -3.11 -I diag/gen_graft_manifest.py  --harvest diag/_dev_harvest.txt --cold diag/graft_cold_firstfire.txt
+py.exe -3.11 -I diag/gen_graft_prologues.py
+py.exe -3.11 -I diag/gen_graft_manifest.py  --harvest diag/_dev_harvest.txt --cold diag/graft_cold_firstfire.txt
+./assemble.sh
+py.exe -3.11 -I -u diag/build_graft_subset.py diag/subsets/graft_targets_ipa.txt FF7EC-ship-txm-graftNNN-unsigned.ipa
+```
+
+**TRAP 1 — the harvest/cold args are mandatory.** Without `--harvest diag/_dev_harvest.txt` the manifest
+drops the ~92 runtime-resolved RVAs the static scan can't see (267 → 176; swaps/grafts collapse). Without
+`--cold diag/graft_cold_firstfire.txt` you lose 2 data-driven cold flags (AssetBundle.LoadAsset 0x70120f0,
+and historically NumericStepper.RefreshView 0x7b3b84 — now force-warm) → under-protected A18. The known-good
+graft126 manifest = 267 RVAs {graft 152, swap 59, skip 56}, cold_home 26. Always diff a regen against the
+baked `__GRAFTMAP` in a known-good bundle; a correct single-RVA change shows exactly 1 route diff.
+
+**TRAP 2 — prologue ordering.** `gen_graft_prologues.py` measures only `route==graft` RVAs and rewrites
+`graft_prologues.json`. The 12 **reloc-unsafe** landmines (cbz/b in the first 12 displaced bytes, e.g.
+`0x8f29f4` SingleTapButton.SetEnabled — the original Home crash) must be measured **while still routed
+graft**, or their reloc flags get wiped and they re-graft → EXC_BAD_ACCESS at Home. Hence: delete the
+prologues json → manifest (landmines graft) → prologues (flags 12) → manifest (reroutes 12 → skip).
+
+**Routing model** (`gen_graft_manifest.py`):
+- `graft_audit.json` (`targets[]`, 238 rows) resolves each RVA: `class` DIRECT→route `graft`,
+  VTABLE/DEVIRT?→`swap`, absent→UNRESOLVED→`skip`. To graft a NEW RVA, append a row
+  `{"rva":"0x…","class":"DIRECT","method":"Ns.Cls :: M","slot":null}` (this session added `0x8edecc`).
+- `route graft` → gum-graft trampoline (zero `__text`). `route swap` → vtable/MethodInfo pointer swap
+  (zero `__text`; needs `ffec-namemap-swap.json`). `route skip` → prelude guard logs + no-op under TXM.
+- `cold_home` = graft RVA that executes in the Home-idle window (20-60 s, `--cold`) OR in HOME_COLD_CLASSES
+  OR owned by a delayed mod — EXCLUDED from `graft_targets_ipa.txt` (the A18-safe ship set). iPad-only set is
+  `graft_targets_all.txt`. `WARM_MENU_CLASSES` overrides cold for menu widgets the telemetry false-flags.
+- Outputs: `diag/graft_manifest.json` (+ baked into the bundle by assemble.sh as `var __GRAFTMAP=…`),
+  `diag/subsets/graft_targets_ipa.txt` (feed to build_graft_subset.py), `graft_targets_all.txt`.
+
+`build_graft_subset.py`: TEMPLATE=FF7EC-patch2-unsigned.ipa, BUNDLE=drop/ffec-mods.js, grafts the listed RVAs
+into UnityFramework (+32768 island), repacks the 1.27 GB IPA. The IPA's baked bundle == drop at build time.
+
+--------------------------------------------------------------------------------
+## 4. Device test harness (`diag/ios_dev.py`) + the override rule
+Loader precedence: **Documents/ffec/ffec-mods.js (testing override, WINS)** > Library/ffec-upd (server) >
+baked `.app` bundle. Commands: `push [src]` (default drop/ffec-mods.js), `clear`, `status`, `log [N]`,
+`loader [N]`, `follow`, `noupdate [on]`. No log-reset cmd — truncate `LOG` via the inline python in §1.
+
+**CRITICAL (we hit this 3×): after ANY rebuild, re-push the matching bundle.** The override's `__GRAFTMAP`
+and the installed binary's grafted set MUST agree, or the prelude mis-attaches to wrong island addresses →
+**immediate crash**. graft126/127/128/129 each grafted a DIFFERENT set, so a graft127-binary + graft126-override
+crashes. Compare: `status` shows the testing-copy size; the baked `__GRAFTMAP` 0x8edecc/0x7b3b84 routes must
+match the IPA you installed. Device UDID is env `FFEC_IOS_UDID`, never hard-coded. WSL can't reach the frida
+port — run everything via `py.exe`.
+
+--------------------------------------------------------------------------------
+## 5. Files changed this session
+- `diag/ffec-modstab-logic.js` — added `swInner` map (keyed by `sw+0x18`), populated at row registration
+  (~L413) and cleared on reset (~L657); switch-flip hook moved from `0x8f63e4` to **`0x8edecc`**
+  (ToggleButton.SetState), reads `a[1]&1`, keyed via `swInner[a[0]]` (~L689).
+- `diag/gen_graft_manifest.py` — `WARM_MENU_CLASSES += NumericStepper` (unbreaks stepper save).
+- `diag/graft_audit.json` — added `0x8edecc` DIRECT (ToggleButton.SetState). Backup: `graft_audit.json.bak`.
+- `diag/graft_cold_firstfire.txt` — NEW. Reconstructed first-fire cold telemetry (AssetBundle.LoadAsset
+  0x70120f0, NumericStepper.RefreshView 0x7b3b84) so a clean `--cold` reproduces graft126's cold set.
+  RefreshView is now force-warm via WARM_MENU_CLASSES; the file line is harmless (WARM overrides it).
+- `diag/gen_graft_prologues.py` — (earlier in the arc) the reloc_unsafe capstone screen.
+- IPAs: graft129 current (127/128 stale).
+
+Not committed yet — commit only after graft129 is device-confirmed (CLAUDE.md rule). Never commit IPAs/dumps/
+logs/UDIDs; `.gitignore` is a whitelist.
+
+--------------------------------------------------------------------------------
+## 6. Open work (priority order)
+1. **Confirm graft129 on device** — toggles + steppers persist across category reopen (see §1).
+2. **Shop-cols layout bug** (reported this session, NOT yet fixed): `shopcols=5` shows 5 columns but only
+   **1 row** visible (must scroll) with heavy per-row padding. Log: `[shop-cols] ShopSingleProductCell row
+   grown to 5 columns at setup (… height not known yet)`. The horizontal grow works; the vertical grid/row
+   height isn't recomputed for the multi-row case → investigate `diag/ffec-shopcols-logic.js` (the
+   "height not known yet" path — row height needs to be set so rows stack without the stale single-row height).
+3. **First real A18 iPhone install/test** — confirm which device graft127/129 ran on; the whole TXM/cold_home
+   apparatus is for A18 iOS26-27. iPad (iOS 17.6.1, M1) has no TXM cold-page check (grafts cold pages fine via
+   `graft_targets_all.txt`), so an iPad pass does NOT validate A18.
+4. **(deferred) gum-graft Arm64Relocator patch** — emit PC-relative `adrp+add` for displaced far branch
+   targets to reclaim the 12 reloc-unsafe landmines (BattleResultModalBaseView.SetActivePlayAgain,
+   DungeonSystem.Update, AddAtbGaugePresenter.UpdateSlider, SimpleModalPresenter.Setup*, Dropdown…, Gacha…).
+   See the memory note `ffec-ios-graft-bisect`.
+
+--------------------------------------------------------------------------------
+## 7. Cross-platform note (architecture directive)
+Mods are authored PC-first and ported both ways (PC ⇄ Android ⇄ iOS). Keep ALL TXM routing encapsulated in
+`ffec-prelude.js` + `gen_graft_manifest.py` so individual `diag/*-logic.js` files stay standard cross-platform
+Frida JS. The `0x8edecc` hook is an iOS-RVA-specific line (modstab already carries iOS RVAs); the PC/Android
+builds hook their own equivalent of the SwitchButton onValueChanged and are unaffected. `diag/xport.py`
+translates PC RVAs → iOS RVA + Android bridge line; `diag/ffec-bridge.js` is the frida-il2cpp-bridge API on iOS.

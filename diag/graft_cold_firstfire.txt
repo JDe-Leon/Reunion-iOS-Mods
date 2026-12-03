@@ -1,0 +1,11 @@
+# graft_cold_firstfire.txt - preserved first-fire telemetry for the cold_home screen.
+# Lines match gen_graft_manifest.py's RE_FIRE (`+<sec>s FIRE <name> UF+<rva> route=graft`); an RVA whose
+# first execution fell in the COLD_WINDOW (20-60 s = unattended title->Home->idle) is flagged cold_home and
+# kept OUT of the shipping IPA graft set (grafting a cold page trips the A18/TXM integrity check at Home).
+#
+# These two are the data-driven cold flags from the graft126 telemetry pass (device-tested, boots on M1 iPad);
+# every other cold_home flag comes from HOME_COLD_CLASSES / delayed mods and needs no telemetry. Reconstructed
+# 12-03 so a clean `gen_graft_manifest.py --harvest ... --cold diag/graft_cold_firstfire.txt` reproduces the
+# exact graft126 cold_home set. Re-run a real --cold telemetry pass if the game build changes (RVAs shift).
++40.0s FIRE UnityEngine.AssetBundle::LoadAsset UF+0x70120f0 route=graft
++40.0s FIRE Command.UI.NumericStepper::RefreshView UF+0x7b3b84 route=graft

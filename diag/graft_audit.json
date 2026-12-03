@@ -1,0 +1,2256 @@
+{
+ "counts": {
+  "VTABLE": 53,
+  "DEVIRT?": 8,
+  "DIRECT": 164,
+  "UNRESOLVED": 12
+ },
+ "targets": [
+  {
+   "rva": "0xa0cec4",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.Title.TitleContent :: Setup",
+   "slot": 25,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override void Setup() { }"
+  },
+  {
+   "rva": "0xa0d33c",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.Title.TitleContent :: PlayInAnimationAsync",
+   "slot": 35,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override UniTask PlayInAnimationAsync(CancellationToken cancellationToken, float delaySec = 0) { }"
+  },
+  {
+   "rva": "0xa0d4cc",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.Title.TitleContent :: PlayOutAnimationAsync",
+   "slot": 36,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override UniTask PlayOutAnimationAsync(CancellationToken cancellationToken) { }"
+  },
+  {
+   "rva": "0xa0da98",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Title.TitleContent :: <SetupEvent>b__51_0",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <SetupEvent>b__51_0(SingleTapButton _) { }"
+  },
+  {
+   "rva": "0xa11318",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Tween.TweenAnimator :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(bool reverse = False, bool loop = False, float offsetTime = 0) { }"
+  },
+  {
+   "rva": "0xa1d388",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Tween.TweenAnimator :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(bool reverse, float offsetTime) { }"
+  },
+  {
+   "rva": "0xa1d3c8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Tween.TweenAnimator :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(float offsetTime) { }"
+  },
+  {
+   "rva": "0xa1d43c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Tween.TweenAnimator :: Resume",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Resume(bool reverse = False, bool loop = False) { }"
+  },
+  {
+   "rva": "0xab5e14",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Dungeon.DungeonTypeCharacterStoryBehaviour :: GameOverAsync",
+   "slot": 28,
+   "mods": [],
+   "sig": "public UniTask<DungeonBattleLoseConfirmType> GameOverAsync(CancellationToken ct, BattleResultType battleResultType, HUD battleHud, string ba"
+  },
+  {
+   "rva": "0xab9a98",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Dungeon.DungeonTypeCrisisBehaviour :: BattleEndAsync",
+   "slot": 42,
+   "mods": [],
+   "sig": "public UniTask<BattleEndResponseInfo> BattleEndAsync(CancellationToken ct, BattleResultType battleResultType, long encountSrcBattleId, Story"
+  },
+  {
+   "rva": "0xac3fac",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Dungeon.DungeonTypeEventStoryBehaviour :: GameOverAsync",
+   "slot": 28,
+   "mods": [],
+   "sig": "public UniTask<DungeonBattleLoseConfirmType> GameOverAsync(CancellationToken ct, BattleResultType battleResultType, HUD battleHud, string ba"
+  },
+  {
+   "rva": "0xac7738",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Dungeon.DungeonTypeScoreDungeonBehaviour :: BattleEndAsync",
+   "slot": 42,
+   "mods": [],
+   "sig": "public UniTask<BattleEndResponseInfo> BattleEndAsync(CancellationToken ct, BattleResultType battleResultType, long encountSrcBattleId, Story"
+  },
+  {
+   "rva": "0xad4018",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Dungeon.DungeonTypeStoryBehaviour :: GameOverAsync",
+   "slot": 28,
+   "mods": [],
+   "sig": "public UniTask<DungeonBattleLoseConfirmType> GameOverAsync(CancellationToken ct, BattleResultType battleResultType, HUD battleHud, string ba"
+  },
+  {
+   "rva": "0xb4a900",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Dungeon.DungeonSystem :: EnableChangeMoveSpeed",
+   "slot": null,
+   "mods": [],
+   "sig": "public bool EnableChangeMoveSpeed() { }"
+  },
+  {
+   "rva": "0xb4fee0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Dungeon.DungeonSystem :: Update",
+   "slot": null,
+   "mods": [],
+   "sig": "private void Update() { }"
+  },
+  {
+   "rva": "0xb9b324",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Dungeon.ChocoboHeaderPresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(ScreenManager screenManager) { }"
+  },
+  {
+   "rva": "0xb9d9b8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Dungeon.ChocoboHeaderPresenter :: OnDestroy",
+   "slot": null,
+   "mods": [],
+   "sig": "private void OnDestroy() { }"
+  },
+  {
+   "rva": "0xbb7dc4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Dungeon.InputController :: get_CharacterControlEnable",
+   "slot": null,
+   "mods": [],
+   "sig": "public bool get_CharacterControlEnable() { }"
+  },
+  {
+   "rva": "0xbf0474",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Dungeon.SelectionTalkWindow :: Update",
+   "slot": null,
+   "mods": [],
+   "sig": "private void Update() { }"
+  },
+  {
+   "rva": "0xbf04c8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Dungeon.SelectionTalkWindow :: <SelectionObservable>b__17_0",
+   "slot": null,
+   "mods": [],
+   "sig": "private IDisposable <SelectionObservable>b__17_0(IObserver<int> observer) { }"
+  },
+  {
+   "rva": "0xc36548",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0xc666b0",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Battle.Character :: get_IsCurrentControlCharacter",
+   "slot": 18,
+   "mods": [],
+   "sig": "public bool get_IsCurrentControlCharacter() { }"
+  },
+  {
+   "rva": "0xc8fe18",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Battle.PlainCharacter :: get_IsCurrentControlCharacter",
+   "slot": 18,
+   "mods": [],
+   "sig": "public bool get_IsCurrentControlCharacter() { }"
+  },
+  {
+   "rva": "0xd256e4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CommandManager :: Add",
+   "slot": null,
+   "mods": [],
+   "sig": "public bool Add(CommandEntity entity, bool insert = False) { }"
+  },
+  {
+   "rva": "0xd25914",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CommandManager :: AddSendingCommandEntityLocal",
+   "slot": null,
+   "mods": [],
+   "sig": "public void AddSendingCommandEntityLocal(CommandEntity commandEntity) { }"
+  },
+  {
+   "rva": "0xd25a10",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CommandManager :: AddReserveEntitiesLocal",
+   "slot": null,
+   "mods": [],
+   "sig": "public void AddReserveEntitiesLocal(CommandEntity entity) { }"
+  },
+  {
+   "rva": "0xd340b0",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.BossSkillCommandEntity :: OnStart",
+   "slot": 19,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnStart() { }"
+  },
+  {
+   "rva": "0xd37aac",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.BossSkillCommandEntity :: OnFinish",
+   "slot": 24,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnFinish() { }"
+  },
+  {
+   "rva": "0xd37dcc",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.BossSkillCommandEntity :: OnDispose",
+   "slot": 22,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDispose() { }"
+  },
+  {
+   "rva": "0xd3df88",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.ChangeControlCharacterCommandEntity :: OnStart",
+   "slot": 19,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnStart() { }"
+  },
+  {
+   "rva": "0xd3f1c0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CommandEntity :: Invoke",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Invoke() { }"
+  },
+  {
+   "rva": "0xd63e2c",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.SpecialGaugeChangeCommandEntity :: OnStart",
+   "slot": 19,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnStart() { }"
+  },
+  {
+   "rva": "0xd64eb4",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnFinish",
+   "slot": 24,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnFinish() { }"
+  },
+  {
+   "rva": "0xd65318",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnStartForLimitBreak",
+   "slot": null,
+   "mods": [],
+   "sig": "private void OnStartForLimitBreak() { }"
+  },
+  {
+   "rva": "0xd65894",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnStartForSummonSkillOrAbilityEnemy",
+   "slot": null,
+   "mods": [],
+   "sig": "private void OnStartForSummonSkillOrAbilityEnemy() { }"
+  },
+  {
+   "rva": "0xd65e24",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.SpecialSkillCommandEntity :: OnDispose",
+   "slot": 22,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDispose() { }"
+  },
+  {
+   "rva": "0xd690f4",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.TacticsCommandEntity :: CheckCancel",
+   "slot": 12,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override bool CheckCancel() { }"
+  },
+  {
+   "rva": "0xdd1844",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CharacterManager :: CreatePlayer",
+   "slot": null,
+   "mods": [],
+   "sig": "public ICharacter CreatePlayer(long battleUserId, CharacterBody prefab, CharacterData data, PlayerBrainData brainData, BattleCharacterInfo p"
+  },
+  {
+   "rva": "0xde5c5c",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.Battle.LimitBreakManager :: OnDestroyInternal",
+   "slot": 5,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDestroyInternal() { }"
+  },
+  {
+   "rva": "0xe65ebc",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.SpecialSkillModel :: AddReserveChargeRate",
+   "slot": null,
+   "mods": [],
+   "sig": "public void AddReserveChargeRate(float addRate) { }"
+  },
+  {
+   "rva": "0xe6cbec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.TacticsModel :: CanChangeTactics",
+   "slot": null,
+   "mods": [],
+   "sig": "public bool CanChangeTactics() { }"
+  },
+  {
+   "rva": "0xe70604",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.TotalDamageScoreModel :: AddTotalDamage",
+   "slot": null,
+   "mods": [],
+   "sig": "private void AddTotalDamage(int addDamage) { }"
+  },
+  {
+   "rva": "0xe7279c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.UserModel :: StartChangeControlCharacter",
+   "slot": null,
+   "mods": [],
+   "sig": "public void StartChangeControlCharacter(ICharacter character) { }"
+  },
+  {
+   "rva": "0xe75d40",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.VoteModel :: OnVoteFinish",
+   "slot": null,
+   "mods": [],
+   "sig": "public void OnVoteFinish(VoteType voteType, long voteKey, long voteResult = 0) { }"
+  },
+  {
+   "rva": "0xe7871c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleServerProxy :: JoinRoomAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask JoinRoomAsync(CancellationToken token, string host, int port, string playerSessionId, AuthenticationType authenticationType) "
+  },
+  {
+   "rva": "0xe7bdf4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleServerProxy :: ReceivedPropertiesChange",
+   "slot": null,
+   "mods": [],
+   "sig": "private RxBatch ReceivedPropertiesChange(BattlePropertyPack battlePropertyPack, RxBatch rxBatch) { }"
+  },
+  {
+   "rva": "0xe990fc",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Battle.BattleHubClient :: ConnectSession",
+   "slot": 7,
+   "mods": [],
+   "sig": "public Task ConnectSession(long battleUserId, string displayUserId) { }"
+  },
+  {
+   "rva": "0xe9929c",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Battle.BattleHubClient :: UpdateParty",
+   "slot": 10,
+   "mods": [],
+   "sig": "public Task UpdateParty(long partyId) { }"
+  },
+  {
+   "rva": "0xe9a2b8",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Battle.BattleHubReceiver :: Command.Battle.IBattleHubReceiver.OnAddCommands",
+   "slot": 7,
+   "mods": [],
+   "sig": "private void Command.Battle.IBattleHubReceiver.OnAddCommands(AddCommandRequest[] addCommandRequest) { }"
+  },
+  {
+   "rva": "0xf0a58c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleSystem :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(bool withLogic, bool isMulti, bool usesBattleServer, IBattleTacticsInfo battleTacticsInfo, IReadOnlyList<IBattleFieldEffec"
+  },
+  {
+   "rva": "0xf0ad74",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleSystem :: SetupLogic",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetupLogic(bool isMulti, bool usesBattleServer, IBattleTacticsInfo battleTacticsInfo, IReadOnlyList<IBattleFieldEffectInfo> batt"
+  },
+  {
+   "rva": "0xf137c8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleSystem :: SkipCutscene",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SkipCutscene() { }"
+  },
+  {
+   "rva": "0xf139f8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleSystem :: ApplyBattleSpeedIndex",
+   "slot": null,
+   "mods": [],
+   "sig": "public void ApplyBattleSpeedIndex() { }"
+  },
+  {
+   "rva": "0xf15944",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleSystem :: PlayCutsceneAsyncInternal",
+   "slot": null,
+   "mods": [],
+   "sig": "private IObservable<Unit> PlayCutsceneAsyncInternal(bool hold, string cutsceneName, bool traceFieldRoot = False, Action<Cutscene> onLoaded, "
+  },
+  {
+   "rva": "0xf166d0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleSystem :: SetupUserModels",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetupUserModels(IBattleTacticsInfo battleTacticsInfo, CommandManager commandManager, CharacterManager characterManager) { }"
+  },
+  {
+   "rva": "0xf2d724",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleScreenTalkPrinterManager :: PlayTimingTalkAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayTimingTalkAsync(IBattleTalkTimingGroupInfo battleTalkTimingGroupInfo, BattleTalkTimingType type) { }"
+  },
+  {
+   "rva": "0xf3bf48",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleScreenTalkPrinterManager :: PlayTalkAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayTalkAsync(IBattleTalkGroupInfo battleTalkGroupInfo) { }"
+  },
+  {
+   "rva": "0xf3da98",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "BattleScreenTalkPrinterManager.<>c__DisplayClass4_0 :: <TalkAsync>b__1",
+   "slot": null,
+   "mods": [],
+   "sig": "internal IObservable<Unit> <TalkAsync>b__1(Unit _) { }"
+  },
+  {
+   "rva": "0xf50b08",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.DamageLabel :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(int value, Vector3 position, IReadOnlyList<string> additionalLabelStrings, bool isPenetration, bool isChainHit, bool isChai"
+  },
+  {
+   "rva": "0xf52244",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.DamageLabelManager :: PlayDamageLabel",
+   "slot": null,
+   "mods": [],
+   "sig": "private void PlayDamageLabel(Character dstCharacter, Character srcCharacter, DamageMask damageMask, DamageLabelManager.HitChain hitChain, bo"
+  },
+  {
+   "rva": "0xf585a4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.HUD :: SetupAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask SetupAsync(CancellationToken token, UserModel userModel, bool canChangeBattleSpeed, bool visibleLevel, BattleModeType battleM"
+  },
+  {
+   "rva": "0xf59ec8",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "HUD.<SetupAsync>d__83 :: MoveNext",
+   "slot": 4,
+   "mods": [],
+   "sig": "private void MoveNext() { }"
+  },
+  {
+   "rva": "0xf7fdb0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Novel.TextTyper :: PlayAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayAsync(string text) { }"
+  },
+  {
+   "rva": "0xf7fedc",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Novel.TextTyper :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(string text) { }"
+  },
+  {
+   "rva": "0xf7ff7c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Novel.TextTyper :: SetText",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetText(string text, bool immediate = True) { }"
+  },
+  {
+   "rva": "0xf9e358",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.AddAtbGaugePresenter :: Refresh",
+   "slot": null,
+   "mods": [],
+   "sig": "public bool Refresh(int addMaxCost) { }"
+  },
+  {
+   "rva": "0xf9e5c4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.AddAtbGaugePresenter :: UpdateSlider",
+   "slot": null,
+   "mods": [],
+   "sig": "public void UpdateSlider(float cost, float addMaxCost) { }"
+  },
+  {
+   "rva": "0xf9e5ec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.AddAtbGaugePresenter :: PlayChargeCost",
+   "slot": null,
+   "mods": [],
+   "sig": "public void PlayChargeCost(int beforeCost, int nowCost, int maxCost, float loopEffectCurrentRate, bool isPureMaxCost, float progressAnimatio"
+  },
+  {
+   "rva": "0xf9ec08",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.AtbGaugePresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(ICharacter owner) { }"
+  },
+  {
+   "rva": "0xf9f598",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.AtbGaugePresenter :: AdjustSizeAndPosition",
+   "slot": null,
+   "mods": [],
+   "sig": "private void AdjustSizeAndPosition(float gaugeRatio, int addMaxCost, int maxAddCost) { }"
+  },
+  {
+   "rva": "0xf9fb34",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "AtbGaugePresenter.<>c__DisplayClass0_0 :: <Setup>b__0",
+   "slot": null,
+   "mods": [],
+   "sig": "internal void <Setup>b__0(float x) { }"
+  },
+  {
+   "rva": "0xfaefdc",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CharacterStatusEffectIconPresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(ICharacter owner) { }"
+  },
+  {
+   "rva": "0xfb3404",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CharacterStatusEffectIconPresenter :: UpdateIconsActive",
+   "slot": null,
+   "mods": [],
+   "sig": "private void UpdateIconsActive() { }"
+  },
+  {
+   "rva": "0xfbb4e8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CutsceneSkipperPresenter :: Begin",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Begin() { }"
+  },
+  {
+   "rva": "0xfbb4f8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CutsceneSkipperPresenter :: End",
+   "slot": null,
+   "mods": [],
+   "sig": "public void End() { }"
+  },
+  {
+   "rva": "0xfbb548",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CutsceneSkipperPresenter :: Awake",
+   "slot": null,
+   "mods": [],
+   "sig": "private void Awake() { }"
+  },
+  {
+   "rva": "0xfbb6bc",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CutsceneSkipperPresenter :: OnDestroy",
+   "slot": null,
+   "mods": [],
+   "sig": "private void OnDestroy() { }"
+  },
+  {
+   "rva": "0xfbb86c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CutsceneSkipperPresenter :: <Awake>b__14_0",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask <Awake>b__14_0(CancellationToken ct) { }"
+  },
+  {
+   "rva": "0xfbb9ec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.CutsceneSkipperPresenter :: <Awake>b__14_1",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <Awake>b__14_1(SingleTapButton _) { }"
+  },
+  {
+   "rva": "0x1a8735c",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Event.EventAreaStoryToCategoryScreenPresenter :: OnSetupAsync",
+   "slot": 49,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override UniTask OnSetupAsync(CancellationToken cancellationToken, EventAreaStoryToCategoryScreenParameter setupParameter) { }"
+  },
+  {
+   "rva": "0x1a8a32c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Event.EventAreaStoryToCategoryScreenPresenter :: StartModelUpdateTimerAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask StartModelUpdateTimerAsync(CancellationToken cancellationToken) { }"
+  },
+  {
+   "rva": "0x1a8cd8c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Event.EventAreaStoryToCategoryScreenView :: ChangeLayoutAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask ChangeLayoutAsync(CancellationToken cancellationToken, EventAreaStoryToCategoryScreenModel.EventAreaLayoutType eventAreaLayou"
+  },
+  {
+   "rva": "0x1b15a14",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopCheckExchangeModalView :: SetupNumericStepper",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetupNumericStepper(bool isActive, bool setEventAtTheSameTime, long maxCount, int selectedCount = 0, int minCount = 0) { }"
+  },
+  {
+   "rva": "0x1b24bb4",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: ModalDidOpen",
+   "slot": 37,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void ModalDidOpen() { }"
+  },
+  {
+   "rva": "0x1b24c10",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: SetEvent",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetEvent() { }"
+  },
+  {
+   "rva": "0x1b2537c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: ChangeContent",
+   "slot": null,
+   "mods": [],
+   "sig": "private void ChangeContent(long toggleIndex) { }"
+  },
+  {
+   "rva": "0x1b25a64",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopModalPresenter :: SetupSingleContentOnce",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetupSingleContentOnce(ShopSingleContent singleContent, IShopInfo shopInfo) { }"
+  },
+  {
+   "rva": "0x1b32c54",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopMultipleProductCell :: RefreshView",
+   "slot": null,
+   "mods": [],
+   "sig": "private void RefreshView() { }"
+  },
+  {
+   "rva": "0x1b32e0c",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Shop.ShopMultipleProductCell :: SetupInternal",
+   "slot": 19,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void SetupInternal() { }"
+  },
+  {
+   "rva": "0x1b32e54",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopMultipleProductCell :: SetupEvent",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetupEvent() { }"
+  },
+  {
+   "rva": "0x1b35e54",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopProductCellBase :: ApplyModel",
+   "slot": null,
+   "mods": [],
+   "sig": "public void ApplyModel(ShopProductCellModelBase model) { }"
+  },
+  {
+   "rva": "0x1b3675c",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.OutGame.Shop.ShopProductList :: Command.UI.IInfiniteScroller.GetCellSize",
+   "slot": 18,
+   "mods": [],
+   "sig": "private float Command.UI.IInfiniteScroller.GetCellSize(InfiniteScroller scroller, int dataIndex) { }"
+  },
+  {
+   "rva": "0x1b37af8",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "Command.OutGame.Shop.ShopProductModelFactory :: CreateModels",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "private static IReadOnlyList<ShopProductCellModelBase> CreateModels(IReadOnlyList<ShopProductParameter> shopProductParameters, IShopInfo sho"
+  },
+  {
+   "rva": "0x1b3cb1c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopSingleProductCell :: RefreshView",
+   "slot": null,
+   "mods": [],
+   "sig": "private void RefreshView() { }"
+  },
+  {
+   "rva": "0x1b3ccd4",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Shop.ShopSingleProductCell :: SetupInternal",
+   "slot": 19,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void SetupInternal() { }"
+  },
+  {
+   "rva": "0x1b3cd1c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopSingleProductCell :: SetupEvent",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetupEvent() { }"
+  },
+  {
+   "rva": "0x1b58260",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Shop.ShopMultipleContent :: RefreshCurrentShop",
+   "slot": null,
+   "mods": [],
+   "sig": "private void RefreshCurrentShop(bool isScrollReset = True, int columnIndex = -1, int cellIndex = -1) { }"
+  },
+  {
+   "rva": "0x1b596e8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "ShopMultipleContent.<>c :: <RefreshCurrentShop>b__13_0",
+   "slot": null,
+   "mods": [],
+   "sig": "internal bool <RefreshCurrentShop>b__13_0(IEventDisplayItemInfo x) { }"
+  },
+  {
+   "rva": "0x1c5ca88",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Party.PartyEditChangePartyNameModalPresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(IPartyInfo currentPartyInfo, int partyIndex, Func<CancellationToken, int, PartyInfo, IPartyInfo, UniTask> onTapAction) { }"
+  },
+  {
+   "rva": "0x1cf0590",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Party.PartySelect :: SetEventBaseIds",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetEventBaseIds(long[] eventBaseIds, long battleEventBaseId) { }"
+  },
+  {
+   "rva": "0x1d1b594",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Party.PartySelectScreenView :: SetPartyMenuButtonEnable",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetPartyMenuButtonEnable(bool canChangeDisplay, bool canCopy, bool canPaste, bool canEditParty, bool canRecommendFormation) { }"
+  },
+  {
+   "rva": "0x1db783c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Party.SoloPartySelectScreenPresenter :: ConnectBattleServerAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask ConnectBattleServerAsync(CancellationToken token, BattleType battleType, long partyId, StaminaBoostType staminaBoostType, lo"
+  },
+  {
+   "rva": "0x1dd2bd8",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "Command.OutGame.Party.SoloPartySelectScreenParameter :: Create",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "public static SoloPartySelectScreenParameter Create(IDamageChallengeBattleInfo damageChallengeBattleInfo) { }"
+  },
+  {
+   "rva": "0x1e03d4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "SpringBone.SpringManager :: ManualUpdate",
+   "slot": null,
+   "mods": [],
+   "sig": "public void ManualUpdate(bool enableTimeScale = True) { }"
+  },
+  {
+   "rva": "0x1edff30",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.MoviePlayer :: PlayAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayAsync(MoviePlayer.MovieType movieType, string moviePath, string additiveMoviePath, bool showBackground = True, "
+  },
+  {
+   "rva": "0x1ee0140",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.MoviePlayer :: PlayPreparedMovieAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayPreparedMovieAsync(MoviePlayer.MovieType movieType, bool showBackground = True, int overrideSortOrder = -1, Tim"
+  },
+  {
+   "rva": "0x1fc7b88",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.OutGame.Home.HomeBackgroundSwitcher :: SwitchMovie",
+   "slot": 22,
+   "mods": [],
+   "sig": "public void SwitchMovie(string moviePath, Sprite backgroundImage, Action onNextStart) { }"
+  },
+  {
+   "rva": "0x2b791a4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Work.EventWork :: GetActiveEventsWithBonus",
+   "slot": null,
+   "mods": [],
+   "sig": "public IEventBaseInfo[] GetActiveEventsWithBonus(bool excludeWithoutMulti = False) { }"
+  },
+  {
+   "rva": "0x2bf1668",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.ApiNetwork.Api.PostPvtDamageChallengeBattleEndRequest :: WriteTo",
+   "slot": 6,
+   "mods": [],
+   "sig": "public void WriteTo(CodedOutputStream output) { }"
+  },
+  {
+   "rva": "0x2bf16f0",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.ApiNetwork.Api.PostPvtDamageChallengeBattleEndRequest :: CalculateSize",
+   "slot": 7,
+   "mods": [],
+   "sig": "public int CalculateSize() { }"
+  },
+  {
+   "rva": "0x2d5744",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Gacha.GachaSceneBehaviour :: OnBeginLoad",
+   "slot": 6,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnBeginLoad(SceneBehaviour.Status prevStatus) { }"
+  },
+  {
+   "rva": "0x2d58fc",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Gacha.GachaSceneBehaviour :: OnBeginExecute",
+   "slot": 12,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnBeginExecute(SceneBehaviour.Status prevStatus) { }"
+  },
+  {
+   "rva": "0x2d5ab4",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Gacha.GachaSceneBehaviour :: OnBeginCleanup",
+   "slot": 15,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnBeginCleanup(SceneBehaviour.Status prevStatus) { }"
+  },
+  {
+   "rva": "0x3a5cc0",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionTopScreenPresenter :: ScreenDidOpenAsync",
+   "slot": 58,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override UniTask ScreenDidOpenAsync(CancellationToken cancellationToken) { }"
+  },
+  {
+   "rva": "0x3a64a8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionTopScreenPresenter :: UpdateData",
+   "slot": null,
+   "mods": [],
+   "sig": "private void UpdateData(int index, IChocoboExpeditionDeckInfo deckInfo) { }"
+  },
+  {
+   "rva": "0x3aa08c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__1",
+   "slot": null,
+   "mods": [],
+   "sig": "internal UniTask <SetEvent>b__1(CancellationToken token, ChocoboExpeditionDeckInfoModel itemModel) { }"
+  },
+  {
+   "rva": "0x3aa268",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__5",
+   "slot": null,
+   "mods": [],
+   "sig": "internal UniTask <SetEvent>b__5(CancellationToken token, ChocoboExpeditionDeckInfoModel itemModel) { }"
+  },
+  {
+   "rva": "0x3aa3f8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__6",
+   "slot": null,
+   "mods": [],
+   "sig": "internal UniTask <SetEvent>b__6(CancellationToken token, ChocoboExpeditionDeckInfoModel itemModel) { }"
+  },
+  {
+   "rva": "0x3aa590",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "ChocoboExpeditionTopScreenPresenter.<>c__DisplayClass27_0 :: <SetEvent>b__7",
+   "slot": null,
+   "mods": [],
+   "sig": "internal UniTask <SetEvent>b__7(CancellationToken ct) { }"
+  },
+  {
+   "rva": "0x3d5b6c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(ItemCountSelectModel itemModel, IChocoboExpeditionDeckInfo chocoboExpeditionDeckInfo) { }"
+  },
+  {
+   "rva": "0x3e8aa8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: Refresh",
+   "slot": null,
+   "mods": [],
+   "sig": "private void Refresh() { }"
+  },
+  {
+   "rva": "0x3e9348",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: SetEvent",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetEvent() { }"
+  },
+  {
+   "rva": "0x3e97d4",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: OnDestroy",
+   "slot": 8,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDestroy() { }"
+  },
+  {
+   "rva": "0x3e9ca0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionShortenItemModalPresenter :: <SetEvent>b__20_1",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask <SetEvent>b__20_1(CancellationToken ct) { }"
+  },
+  {
+   "rva": "0x4cdc98",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Announcement.AnnouncementScrollList :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(int maxCellCount) { }"
+  },
+  {
+   "rva": "0x4d2eec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Announcement.AnnouncementModal :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(bool canUseMasterData, bool canShowPersonalMessage, long announcementId = -1) { }"
+  },
+  {
+   "rva": "0x4d3b3c",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Announcement.AnnouncementModal :: ModalDidOpenAsync",
+   "slot": 38,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override UniTask ModalDidOpenAsync(CancellationToken cancellationToken) { }"
+  },
+  {
+   "rva": "0x4d42ac",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Announcement.AnnouncementModal :: SaveReadAnnouncement",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SaveReadAnnouncement(IReadOnlyList<AnnouncementSelectCellModel> announcementSelectCellModels) { }"
+  },
+  {
+   "rva": "0x7a16c8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.SimpleModalPresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(string titleLabel, string description, string positiveButtonLabel, string negativeButtonLabel) { }"
+  },
+  {
+   "rva": "0x7a179c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.SimpleModalPresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(string titleLabel, string description, string neutralButtonLabel) { }"
+  },
+  {
+   "rva": "0x7a1864",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.SimpleModalPresenter :: SetupWithUpdateColor",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetupWithUpdateColor(string titleLabel, string description, string positiveButtonLabel, string negativeButtonLabel) { }"
+  },
+  {
+   "rva": "0x7a193c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.SimpleModalPresenter :: SetupWithSubDescription",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetupWithSubDescription(string titleLabel, string description, string subDescription, string positiveButtonLabel, string negativ"
+  },
+  {
+   "rva": "0x7a19d8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.SimpleModalPresenter :: SetupWithSubDescription",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetupWithSubDescription(string titleLabel, string description, string subDescription, string flatButtonLabel) { }"
+  },
+  {
+   "rva": "0x7b31e4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.NumericStepper :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(bool isSetupEvent, long maxCount, long selectedCount = 0, long minCount = 0, long stepCount = 1, Nullable<long> selectable"
+  },
+  {
+   "rva": "0x7b3b84",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.NumericStepper :: RefreshView",
+   "slot": null,
+   "mods": [],
+   "sig": "private void RefreshView() { }"
+  },
+  {
+   "rva": "0x7b3d1c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.NumericStepper :: SetupSlider",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetupSlider(long maxCount, long selectedCount = 0, long minCount = 0) { }"
+  },
+  {
+   "rva": "0x8da040",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.ScreenManager :: ChangeWindow",
+   "slot": null,
+   "mods": [],
+   "sig": "public void ChangeWindow(Type screenType, IScreenSetupParameter screenSetupParameter, bool isReadyStop = False, bool isStackHistory = True) "
+  },
+  {
+   "rva": "0x8edbd0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.ToggleButtonGroup :: Select",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Select(ToggleButton toggle, bool immediate = False, bool isEventFire = True) { }"
+  },
+  {
+   "rva": "0x8f27fc",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.UI.SingleTapButton :: OnPointerClick",
+   "slot": 41,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override void OnPointerClick(PointerEventData eventData) { }"
+  },
+  {
+   "rva": "0x8f29f4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.SingleTapButton :: SetEnabled",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetEnabled(bool isEnable, bool immediate = False) { }"
+  },
+  {
+   "rva": "0x10d9410",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.Battle.BattleSceneBehaviour :: OnBeginExecute",
+   "slot": 12,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnBeginExecute(SceneBehaviour.Status prevStatus) { }"
+  },
+  {
+   "rva": "0x10ee838",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "Command.CommandIronSourceManager :: Initialize",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "public static void Initialize() { }"
+  },
+  {
+   "rva": "0x13c3ec0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Save.NewArrivalSaveParameter :: RemoveIsNew",
+   "slot": null,
+   "mods": [],
+   "sig": "public void RemoveIsNew(NewArrivalSaveParameter.IsNewCategory categoryKey, long id, bool withSave = True) { }"
+  },
+  {
+   "rva": "0x13c8dd8",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "Command.Save.OutGameSaveParameter :: GetOrCreate",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "public static OutGameSaveParameter GetOrCreate() { }"
+  },
+  {
+   "rva": "0x15d4edc",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.ImageTutorialModalPresenter :: ModalWillOpen",
+   "slot": 34,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void ModalWillOpen() { }"
+  },
+  {
+   "rva": "0x18fd5e4",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: get_HeaderTitle",
+   "slot": 37,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override string get_HeaderTitle() { }"
+  },
+  {
+   "rva": "0x18fda78",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnOpenComplete",
+   "slot": 52,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnOpenComplete() { }"
+  },
+  {
+   "rva": "0x18fe418",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnDestroy",
+   "slot": 8,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDestroy() { }"
+  },
+  {
+   "rva": "0x18fe538",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnEnable",
+   "slot": 5,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnEnable() { }"
+  },
+  {
+   "rva": "0x18fe5f8",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: OnDisable",
+   "slot": 7,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDisable() { }"
+  },
+  {
+   "rva": "0x23a8008",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.Entity.ErrorResponse :: pb::Google.Protobuf.IBufferMessage.InternalMergeFrom",
+   "slot": 11,
+   "mods": [],
+   "sig": "private void pb::Google.Protobuf.IBufferMessage.InternalMergeFrom(ref ParseContext input) { }"
+  },
+  {
+   "rva": "0x49f192c",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x49f2d40",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x49f41f4",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x49f4ad8",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x49f4f6c",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x66d434",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Guild.GuildAchieveSingleContent :: <SetEvent>b__5_0",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <SetEvent>b__5_0(ToggleButton _) { }"
+  },
+  {
+   "rva": "0x71d6ec",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.PlayableSpeedBehaviour :: OnPlayableCreate",
+   "slot": 15,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override void OnPlayableCreate(Playable playable) { }"
+  },
+  {
+   "rva": "0x71d838",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.PlayableSpeedBehaviour :: ProcessFrame",
+   "slot": 20,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override void ProcessFrame(Playable playable, FrameData info, object playerData) { }"
+  },
+  {
+   "rva": "0x71e15c",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x71e96c",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.PlayableWaitForTapBehaviour :: ProcessFrame",
+   "slot": 20,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override void ProcessFrame(Playable playable, FrameData info, object playerData) { }"
+  },
+  {
+   "rva": "0x71ea40",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x71ecd8",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.PlayableWaitForTapBehaviour :: OnPlayableDestroy",
+   "slot": 16,
+   "mods": [
+    "override"
+   ],
+   "sig": "public override void OnPlayableDestroy(Playable playable) { }"
+  },
+  {
+   "rva": "0x74f064",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.UI.LocalizeText :: Get",
+   "slot": 4,
+   "mods": [],
+   "sig": "public string Get(long id) { }"
+  },
+  {
+   "rva": "0x74f0f0",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.UI.LocalizeText :: GetOrDefault",
+   "slot": 5,
+   "mods": [],
+   "sig": "public string GetOrDefault(long id) { }"
+  },
+  {
+   "rva": "0x83d158",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.UI.ShopGroupClusterPanel :: CreateAndSetShopGroupButtonAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask CreateAndSetShopGroupButtonAsync(CancellationToken token, ShopTopButton badgeButton, IShopGroupInfo shopGroupInfo) { }"
+  },
+  {
+   "rva": "0x86db310",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x103f81c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleResultModalBaseView :: SetEnabledPlayAgainButton",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetEnabledPlayAgainButton(bool isEnable) { }"
+  },
+  {
+   "rva": "0x103f878",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Battle.BattleResultModalBaseView :: SetActivePlayAgainButton",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetActivePlayAgainButton(bool isActive) { }"
+  },
+  {
+   "rva": "0x147ab4c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.ItemCountSelectCell :: SetupAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask SetupAsync(CancellationToken cancellationToken, ItemCountSelectModel itemCountSelectModel) { }"
+  },
+  {
+   "rva": "0x147acdc",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.ItemCountSelectCell :: Refresh",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Refresh(ItemCountSelectModel itemModel) { }"
+  },
+  {
+   "rva": "0x150d1c8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(BGMLayer bgmLayer, string cueSheetName, string cueName, CriBGMAudioSource.BGMSwitchType switchType = 1, float fadeOutSec = "
+  },
+  {
+   "rva": "0x150d42c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: PrepareInternalAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "private IObservable<CriBGMAudioSource.PrepareInfo> PrepareInternalAsync(string cueSheetName, string cueName, long startTime, CriBGMAudioSour"
+  },
+  {
+   "rva": "0x150d5a4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(BGMLayer bgmLayer, string cueName, long startTime, CriBGMAudioSource.BGMSwitchType switchType = 1, float fadeOutSec = 2, fl"
+  },
+  {
+   "rva": "0x150d734",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(BGMLayer bgmLayer, string cueName, CriBGMAudioSource.BGMSwitchType switchType = 1, float fadeOutSec = 2, float fadeInSec = "
+  },
+  {
+   "rva": "0x150d774",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play(BGMLayer bgmLayer, string cueName, bool isContinue, long startTime = 0, CriBGMAudioSource.BGMSwitchType switchType = 1, flo"
+  },
+  {
+   "rva": "0x150dbd8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: PlayAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<CriBGMAudioSource.PrepareInfo> PlayAsync(BGMLayer bgmLayer, string cueName, CriBGMAudioSource.BGMSwitchType switchType = "
+  },
+  {
+   "rva": "0x150dd44",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: PlayAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<CriBGMAudioSource.PrepareInfo> PlayAsync(BGMLayer bgmLayer, string cueSheetName, string cueName, CriBGMAudioSource.BGMSwi"
+  },
+  {
+   "rva": "0x150df48",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: PlayOrRestartAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask PlayOrRestartAsync(CancellationToken token, BGMLayer bgmLayer, string cueSheetName, string bgmCueName, float duration = 0) { "
+  },
+  {
+   "rva": "0x150e110",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriBGMAudioSource :: RestartAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask RestartAsync(CancellationToken token, BGMLayer bgmLayer, string bgmCueName, float duration = 0) { }"
+  },
+  {
+   "rva": "0x158a1b0",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.OutGame.GlobalMenuModalPresenter :: OnDestroy",
+   "slot": 8,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDestroy() { }"
+  },
+  {
+   "rva": "0x170c26c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionModalView :: <SetupOptionView>b__11_0",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <SetupOptionView>b__11_0(ValueTuple<OptionContentType, OptionContentType> x) { }"
+  },
+  {
+   "rva": "0x195ea04",
+   "class": "VTABLE",
+   "why": "slot w/o virtual kw",
+   "method": "Command.OutGame.Event.BoxGachaModalPresenter :: Command.UI.IInfiniteScroller.GetNumberOfCells",
+   "slot": 49,
+   "mods": [],
+   "sig": "private int Command.UI.IInfiniteScroller.GetNumberOfCells(InfiniteScroller scroller) { }"
+  },
+  {
+   "rva": "0x228fd0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Gacha.GachaStampSheetModalPresenter :: SetTapDead",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetTapDead(bool disable) { }"
+  },
+  {
+   "rva": "0x265e64",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Gacha.GachaCutsceneMainBase :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(IGachaDirectionLotInfo directionInfo) { }"
+  },
+  {
+   "rva": "0x577df0",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "Command.SystemOperator :: LoginUserAsync",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "public static UniTask<bool> LoginUserAsync(CancellationToken token, ModalManager modalManager, bool forces = False) { }"
+  },
+  {
+   "rva": "0x705f54",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Cutscene.Cutscene :: OnPlayableDirectorPlayed",
+   "slot": null,
+   "mods": [],
+   "sig": "private void OnPlayableDirectorPlayed(PlayableDirector playableDirector) { }"
+  },
+  {
+   "rva": "0x705f778",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "UnityEngine.Resources :: UnloadUnusedAssets",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "public static AsyncOperation UnloadUnusedAssets() { }"
+  },
+  {
+   "rva": "0x709ce58",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "UnityEngine.Playables.PlayableDirector :: Play",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Play() { }"
+  },
+  {
+   "rva": "0x728d764",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "UnityEngine.Canvas :: SendWillRenderCanvases",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "private static void SendWillRenderCanvases() { }"
+  },
+  {
+   "rva": "0x757a324",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "System.GC :: Collect",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "public static void Collect() { }"
+  },
+  {
+   "rva": "0x1374bac",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Save.MultiAreaBattleNewArrivalSaveUpdater :: UpdateIsNewParameter",
+   "slot": null,
+   "mods": [],
+   "sig": "private void UpdateIsNewParameter(IReadOnlyList<UserMultiAreaBattle> userMultiAreaBattleList) { }"
+  },
+  {
+   "rva": "0x1478ab4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.DropdownPresenter :: <SetupEvent>b__44_3",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <SetupEvent>b__44_3(DropdownOptionModel model) { }"
+  },
+  {
+   "rva": "0x1588c08",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.GlobalMenuModalView :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup() { }"
+  },
+  {
+   "rva": "0x1588e40",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.OutGame.GlobalMenuModalPresenter :: ModalWillOpen",
+   "slot": 34,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void ModalWillOpen() { }"
+  },
+  {
+   "rva": "0x1701d10",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionLeftContent :: Select",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Select(OptionContentType optionContentType) { }"
+  },
+  {
+   "rva": "0x1704c14",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Option.OptionModalPresenter :: OnDestroyInternal",
+   "slot": 46,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDestroyInternal() { }"
+  },
+  {
+   "rva": "0x1704e1c",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Option.OptionModalPresenter :: ModalWillCloseAsync",
+   "slot": 40,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override UniTask ModalWillCloseAsync(CancellationToken cancellationToken) { }"
+  },
+  {
+   "rva": "0x1704f9c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionModalPresenter :: SetupOption",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetupOption(OptionModalPresenter.OptionSet optionSet, OptionType optionType, OptionModalPresenter.IOptionModalSetupParameter pa"
+  },
+  {
+   "rva": "0x1705c44",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionModalPresenter :: ActivateContentAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask ActivateContentAsync(CancellationToken cancellationToken, OptionContentType optionContentType, OptionType optionType, Option"
+  },
+  {
+   "rva": "0x1705dec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionModalPresenter :: SendLogAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask SendLogAsync(CancellationToken token, OptionType optionType, OptionContentType optionContentType) { }"
+  },
+  {
+   "rva": "0x1741a04",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.HomeBackground.HomeBackgroundController :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(CancellationToken cancellationToken, IBackgroundMoviePlayer homeBackgroundMoviePlayer, IReadOnlyList<HomeBackgroundModel> "
+  },
+  {
+   "rva": "0x1757aec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.GuideMission.GuideMissionPopupManager :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup() { }"
+  },
+  {
+   "rva": "0x2028f3c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Home.HomeTopScreenPresenter :: ShowAnnouncementAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask ShowAnnouncementAsync(CancellationToken cancellationToken) { }"
+  },
+  {
+   "rva": "0x2292b4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Gacha.GachaStampSheetModalPresenter :: PlayAnimations",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask PlayAnimations(CancellationToken token) { }"
+  },
+  {
+   "rva": "0x3191f84",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x3672a8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionDeckInfoPanelPresenter :: <Bind>b__31_1",
+   "slot": null,
+   "mods": [],
+   "sig": "private UniTask <Bind>b__31_1(CancellationToken token, int count) { }"
+  },
+  {
+   "rva": "0x7017f30",
+   "class": "DIRECT",
+   "why": "static",
+   "method": "UnityEngine.Application :: set_targetFrameRate",
+   "slot": null,
+   "mods": [
+    "static"
+   ],
+   "sig": "public static void set_targetFrameRate(int value) { }"
+  },
+  {
+   "rva": "0x7072ec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Cutscene.CutsceneManager :: PlayHoldAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayHoldAsync(string cutsceneName, Action onHolded, Action<Cutscene> onLoaded, bool autoRemove = False, bool loadCu"
+  },
+  {
+   "rva": "0x7149f60",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "UnityEngine.UI.CanvasUpdateRegistry :: PerformUpdate",
+   "slot": null,
+   "mods": [],
+   "sig": "private void PerformUpdate() { }"
+  },
+  {
+   "rva": "0x9397e8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.ApiNetwork.Api.PvtAnotherBattleEnd :: RequestAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public UniTask<PostPvtAnotherBattleEndResponse> RequestAsync(CancellationToken token) { }"
+  },
+  {
+   "rva": "0x11048c8",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "AssetManager.AssetBundleAssetProvider :: .ctor",
+   "slot": null,
+   "mods": [],
+   "sig": "public void .ctor(int version, int maxDownloadThread, int maxLoadThread, bool enableAssetDatabase) { }"
+  },
+  {
+   "rva": "0x14783ec",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.DropdownPresenter :: OpenOption",
+   "slot": null,
+   "mods": [],
+   "sig": "public void OpenOption() { }"
+  },
+  {
+   "rva": "0x19017c0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Story.StorySelectScreenPresenter :: <ChangeChapterAsync>b__8_0",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <ChangeChapterAsync>b__8_0() { }"
+  },
+  {
+   "rva": "0x20276b8",
+   "class": "VTABLE",
+   "why": "",
+   "method": "Command.OutGame.Home.HomeTopScreenPresenter :: ScreenWillOpen",
+   "slot": 56,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void ScreenWillOpen() { }"
+  },
+  {
+   "rva": "0x20656b4",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Gacha.GachaStampAcquisitionMovieModalPresenter :: <SetEvent>b__21_0",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <SetEvent>b__21_0(SingleTapButton _) { }"
+  },
+  {
+   "rva": "0x22924c",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.OutGame.Gacha.GachaStampSheetModalPresenter :: OnDestroy",
+   "slot": 8,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void OnDestroy() { }"
+  },
+  {
+   "rva": "0x40024e8",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x70120f0",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "UnityEngine.AssetBundle :: LoadAsset",
+   "slot": null,
+   "mods": [],
+   "sig": "public Object LoadAsset(string name, Type type) { }"
+  },
+  {
+   "rva": "0x70129fc",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "UnityEngine.AssetBundleRequest :: get_asset",
+   "slot": null,
+   "mods": [],
+   "sig": "public Object get_asset() { }"
+  },
+  {
+   "rva": "0x147871c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.DropdownPresenter :: RefreshOption",
+   "slot": null,
+   "mods": [],
+   "sig": "public void RefreshOption() { }"
+  },
+  {
+   "rva": "0x170140c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionModalTab :: SetText",
+   "slot": null,
+   "mods": [],
+   "sig": "public void SetText(OptionContentType type) { }"
+  },
+  {
+   "rva": "0x170612c",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionModalView :: RefreshOptionView",
+   "slot": null,
+   "mods": [],
+   "sig": "public void RefreshOptionView(OptionContentType[] optionContentTypes) { }"
+  },
+  {
+   "rva": "0x220674",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.PostProcessManager :: PlayTemporaryProfileAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayTemporaryProfileAsync(TimeLayer timeLayer, float duration, VolumeProfile profile, AnimationCurve curve) { }"
+  },
+  {
+   "rva": "0x266010",
+   "class": "UNRESOLVED",
+   "why": "",
+   "method": "",
+   "slot": null,
+   "mods": [],
+   "sig": ""
+  },
+  {
+   "rva": "0x321044",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Synthesis.SynthesisCellPresenter :: UpdateData",
+   "slot": null,
+   "mods": [],
+   "sig": "public void UpdateData(SynthesisCellModel model, bool needsStartAnimation, bool isForceUpdate = False) { }"
+  },
+  {
+   "rva": "0x367634",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Chocobo.ChocoboExpeditionDeckInfoPanelPresenter :: <Bind>b__31_3",
+   "slot": null,
+   "mods": [],
+   "sig": "private void <Bind>b__31_3(long time) { }"
+  },
+  {
+   "rva": "0x707184",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.Cutscene.CutsceneManager :: PlayAsync",
+   "slot": null,
+   "mods": [],
+   "sig": "public IObservable<Unit> PlayAsync(string cutsceneName, Action<Cutscene> onLoaded, bool autoRemove = False, bool loadCueSheet = False, float"
+  },
+  {
+   "rva": "0x1477598",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.DropdownOptionCell :: RefreshView",
+   "slot": null,
+   "mods": [],
+   "sig": "private void RefreshView() { }"
+  },
+  {
+   "rva": "0x1477844",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.DropdownPresenter :: Setup",
+   "slot": null,
+   "mods": [],
+   "sig": "public void Setup(IReadOnlyList<DropdownOptionModel> models) { }"
+  },
+  {
+   "rva": "0x1510440",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriSEAudioSource :: PlayInternal",
+   "slot": null,
+   "mods": [],
+   "sig": "private CriAtomExPlayback PlayInternal(string cueSheetName, string cueName, float duration = 0, bool playSameTiming = True, bool withFadeIn "
+  },
+  {
+   "rva": "0x1510750",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.CriSEAudioSource :: PlayInternal",
+   "slot": null,
+   "mods": [],
+   "sig": "private CriAtomExPlayback PlayInternal(string cueSheetName, int cueId, float duration, bool playSameTiming = True) { }"
+  },
+  {
+   "rva": "0x1589980",
+   "class": "DEVIRT?",
+   "why": "sealed class",
+   "method": "Command.OutGame.GlobalMenuModalPresenter :: ModalDidOpen",
+   "slot": 37,
+   "mods": [
+    "override"
+   ],
+   "sig": "protected override void ModalDidOpen() { }"
+  },
+  {
+   "rva": "0x1705434",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Option.OptionModalView :: SetupOptionView",
+   "slot": null,
+   "mods": [],
+   "sig": "public ValueTuple<OptionHeaderContent, OptionFooterContent, OptionExtraContent> SetupOptionView(OptionContentType[] optionContentTypes, Opti"
+  },
+  {
+   "rva": "0x2027740",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "Command.OutGame.Home.HomeTopScreenPresenter :: SetEvent",
+   "slot": null,
+   "mods": [],
+   "sig": "private void SetEvent() { }"
+  },
+  {
+   "rva": "0x7012200",
+   "class": "DIRECT",
+   "why": "non-virtual (no slot)",
+   "method": "UnityEngine.AssetBundle :: LoadAsset_Internal",
+   "slot": null,
+   "mods": [],
+   "sig": "private Object LoadAsset_Internal(string name, Type type) { }"
+  },
+  {
+   "rva": "0x7149584",
+   "class": "VTABLE",
+   "why": "",
+   "method": "UnityEngine.UI.Button :: OnPointerClick",
+   "slot": 41,
+   "mods": [
+    "virtual"
+   ],
+   "sig": "public virtual void OnPointerClick(PointerEventData eventData) { }"
+  },
+  {
+   "rva": "0x8edecc",
+   "class": "DIRECT",
+   "why": "non-virtual; inner ToggleButton.SetState (SwitchButton.SetState forwards here); switch flip-save route, added 12-03",
+   "method": "Command.UI.ToggleButton :: SetState",
+   "slot": null,
+   "mods": [
+    "ffec-modstab-logic"
+   ],
+   "sig": "public void SetState(bool, bool, ...)"
+  }
+ ]
+}
