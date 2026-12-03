@@ -1,6 +1,9 @@
 # Notes for Claude sessions
 
-Read first: `README.md`, then the newest handoff in `docs/` (`ff7ec-ios-resume-ipa-handoff.md`).
+Read first: `README.md`, then the newest handoff in `docs/`. On THIS branch (`ios27-txm`, the A18/iOS 26-27
+TXM graft line) that is `docs/ff7ec-ios27-txm-handoff.md` — read it before the older
+`docs/ff7ec-ios-resume-ipa-handoff.md` (iPad/iOS 17.6.1 base). See the handoff's §0a: never merge
+`ios27-txm` into `main`.
 Open work is tracked as Forgejo issues on nyx/Reunion-iOS-Mods.
 
 ## Rules
