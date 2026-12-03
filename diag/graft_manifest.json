@@ -1,6 +1,6 @@
 {
  "meta": {
-  "generated": "2026-12-03T06:32:39",
+  "generated": "2026-12-03T08:32:43",
   "note": "build-time hook classifier; route graft=gum-graft prologue, swap=vtable/MethodInfo swap, skip=runtime guard logs+skips under TXM",
   "rva_count": 268,
   "mod_count": 47,
@@ -122,7 +122,15 @@
    "delayed_mods": [],
    "idx": 16105,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x10ee838": {
    "rva": "0x10ee838",
@@ -667,7 +675,14 @@
    "delayed_mods": [],
    "idx": 3158,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x1589980": {
    "rva": "0x1589980",
@@ -690,7 +705,14 @@
    "delayed_mods": [],
    "idx": 3158,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x158a1b0": {
    "rva": "0x158a1b0",
@@ -713,7 +735,14 @@
    "delayed_mods": [],
    "idx": 3158,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x15d4edc": {
    "rva": "0x15d4edc",
@@ -736,7 +765,14 @@
    "delayed_mods": [],
    "idx": 3310,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x170140c": {
    "rva": "0x170140c",
@@ -803,7 +839,14 @@
    "delayed_mods": [],
    "idx": 3860,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x1704e1c": {
    "rva": "0x1704e1c",
@@ -1020,7 +1063,14 @@
    "delayed_mods": [],
    "idx": 4817,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "pointer",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x18fda78": {
    "rva": "0x18fda78",
@@ -1044,7 +1094,14 @@
    "delayed_mods": [],
    "idx": 4817,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x18fe418": {
    "rva": "0x18fe418",
@@ -1068,7 +1125,14 @@
    "delayed_mods": [],
    "idx": 4817,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x18fe538": {
    "rva": "0x18fe538",
@@ -1092,7 +1156,14 @@
    "delayed_mods": [],
    "idx": 4817,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x18fe5f8": {
    "rva": "0x18fe5f8",
@@ -1115,7 +1186,14 @@
    "delayed_mods": [],
    "idx": 4817,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x19017c0": {
    "rva": "0x19017c0",
@@ -1159,7 +1237,15 @@
    "delayed_mods": [],
    "idx": 4928,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "int",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x1a8735c": {
    "rva": "0x1a8735c",
@@ -1268,7 +1354,14 @@
    "delayed_mods": [],
    "idx": 5767,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x1b24c10": {
    "rva": "0x1b24c10",
@@ -1371,7 +1464,14 @@
    "delayed_mods": [],
    "idx": 5788,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x1b32e54": {
    "rva": "0x1b32e54",
@@ -1434,7 +1534,16 @@
    "delayed_mods": [],
    "idx": 5796,
    "argc": 2,
-   "passthrough": false
+   "passthrough": false,
+   "natsig": {
+    "ret": "float",
+    "args": [
+     "pointer",
+     "pointer",
+     "int",
+     "pointer"
+    ]
+   }
   },
   "0x1b37af8": {
    "rva": "0x1b37af8",
@@ -1497,7 +1606,14 @@
    "delayed_mods": [],
    "idx": 5803,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x1b3cd1c": {
    "rva": "0x1b3cd1c",
@@ -1784,7 +1900,17 @@
    "delayed_mods": [],
    "idx": 7585,
    "argc": 3,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x20276b8": {
    "rva": "0x20276b8",
@@ -1812,7 +1938,14 @@
    ],
    "idx": 7761,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x2027740": {
    "rva": "0x2027740",
@@ -1960,7 +2093,14 @@
    "delayed_mods": [],
    "idx": 7832,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x2292b4": {
    "rva": "0x2292b4",
@@ -2003,7 +2143,15 @@
    "delayed_mods": [],
    "idx": 19622,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x265e64": {
    "rva": "0x265e64",
@@ -2087,7 +2235,15 @@
    "delayed_mods": [],
    "idx": 22986,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x2bf16f0": {
    "rva": "0x2bf16f0",
@@ -2111,7 +2267,14 @@
    "delayed_mods": [],
    "idx": 22986,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "int",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x2d5744": {
    "rva": "0x2d5744",
@@ -2135,7 +2298,15 @@
    "delayed_mods": [],
    "idx": 8105,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x2d58fc": {
    "rva": "0x2d58fc",
@@ -2160,7 +2331,15 @@
    "delayed_mods": [],
    "idx": 8105,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x2d5ab4": {
    "rva": "0x2d5ab4",
@@ -2185,7 +2364,15 @@
    "delayed_mods": [],
    "idx": 8105,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x3191dc8": {
    "rva": "0x3191dc8",
@@ -2526,7 +2713,14 @@
    "delayed_mods": [],
    "idx": 8532,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x3e9ca0": {
    "rva": "0x3e9ca0",
@@ -3271,7 +3465,15 @@
    "delayed_mods": [],
    "idx": 32595,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x7149f60": {
    "rva": "0x7149f60",
@@ -3327,7 +3529,15 @@
    "delayed_mods": [],
    "idx": 1227,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x71d838": {
    "rva": "0x71d838",
@@ -3350,7 +3560,17 @@
    "delayed_mods": [],
    "idx": 1227,
    "argc": 3,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x71e15c": {
    "rva": "0x71e15c",
@@ -3413,7 +3633,17 @@
    "delayed_mods": [],
    "idx": 1235,
    "argc": 3,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x71ea40": {
    "rva": "0x71ea40",
@@ -3456,7 +3686,15 @@
    "delayed_mods": [],
    "idx": 1235,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x71ed74": {
    "rva": "0x71ed74",
@@ -3984,7 +4222,15 @@
    "delayed_mods": [],
    "idx": 11183,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0x8f29f4": {
    "rva": "0x8f29f4",
@@ -4073,7 +4319,14 @@
    "delayed_mods": [],
    "idx": 1359,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xa0d33c": {
    "rva": "0xa0d33c",
@@ -4521,7 +4774,14 @@
    "delayed_mods": [],
    "idx": 13722,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "bool",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xc8fe18": {
    "rva": "0xc8fe18",
@@ -4545,7 +4805,14 @@
    "delayed_mods": [],
    "idx": 13731,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "bool",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd256e4": {
    "rva": "0xd256e4",
@@ -4631,7 +4898,14 @@
    "delayed_mods": [],
    "idx": 14046,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd37aac": {
    "rva": "0xd37aac",
@@ -4655,7 +4929,14 @@
    "delayed_mods": [],
    "idx": 14046,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd37dcc": {
    "rva": "0xd37dcc",
@@ -4679,7 +4960,14 @@
    "delayed_mods": [],
    "idx": 14046,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd3df88": {
    "rva": "0xd3df88",
@@ -4702,7 +4990,14 @@
    "delayed_mods": [],
    "idx": 14052,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd3f1c0": {
    "rva": "0xd3f1c0",
@@ -4746,7 +5041,14 @@
    "delayed_mods": [],
    "idx": 14137,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd64eb4": {
    "rva": "0xd64eb4",
@@ -4770,7 +5072,14 @@
    "delayed_mods": [],
    "idx": 14146,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd65318": {
    "rva": "0xd65318",
@@ -4835,7 +5144,14 @@
    "delayed_mods": [],
    "idx": 14146,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xd690f4": {
    "rva": "0xd690f4",
@@ -4859,7 +5175,14 @@
    "delayed_mods": [],
    "idx": 14147,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "bool",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xdb2eb8": {
    "rva": "0xdb2eb8",
@@ -4923,7 +5246,14 @@
    "delayed_mods": [],
    "idx": 14675,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xe65ebc": {
    "rva": "0xe65ebc",
@@ -5115,7 +5445,16 @@
    "delayed_mods": [],
    "idx": 15005,
    "argc": 2,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "pointer",
+    "args": [
+     "pointer",
+     "int64",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xe9929c": {
    "rva": "0xe9929c",
@@ -5140,7 +5479,15 @@
    "delayed_mods": [],
    "idx": 15005,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "pointer",
+    "args": [
+     "pointer",
+     "int64",
+     "pointer"
+    ]
+   }
   },
   "0xe9a2b8": {
    "rva": "0xe9a2b8",
@@ -5165,7 +5512,15 @@
    "delayed_mods": [],
    "idx": 15017,
    "argc": 1,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xf0a58c": {
    "rva": "0xf0a58c",
@@ -5462,7 +5817,14 @@
    "delayed_mods": [],
    "idx": 15405,
    "argc": 0,
-   "passthrough": true
+   "passthrough": true,
+   "natsig": {
+    "ret": "void",
+    "args": [
+     "pointer",
+     "pointer"
+    ]
+   }
   },
   "0xf7fdb0": {
    "rva": "0xf7fdb0",
@@ -5953,8 +6315,8 @@
    ],
    "routes": {
     "graft": 14,
-    "swap": 2,
-    "skip": 1
+    "skip": 1,
+    "swap": 2
    }
   },
   "ffec-chococollectall-logic": {
@@ -5998,8 +6360,8 @@
    ],
    "routes": {
     "graft": 8,
-    "swap": 1,
-    "skip": 1
+    "skip": 1,
+    "swap": 1
    }
   },
   "ffec-coop-logic": {
@@ -6018,8 +6380,8 @@
     "0xe7871c"
    ],
    "routes": {
-    "skip": 2,
-    "graft": 1
+    "graft": 1,
+    "skip": 2
    }
   },
   "ffec-coopfight-logic": {
@@ -6066,9 +6428,9 @@
     "0xfbb9ec"
    ],
    "routes": {
-    "graft": 21,
     "swap": 7,
-    "skip": 3
+    "skip": 3,
+    "graft": 21
    }
   },
   "ffec-coophost-logic": {
@@ -6085,8 +6447,8 @@
     "0xe9929c"
    ],
    "routes": {
-    "swap": 1,
-    "graft": 1
+    "graft": 1,
+    "swap": 1
    }
   },
   "ffec-coopprobe-logic": {
@@ -6107,8 +6469,8 @@
     "0xe9929c"
    ],
    "routes": {
-    "swap": 1,
     "skip": 3,
+    "swap": 1,
     "graft": 1
    }
   },
@@ -6338,8 +6700,8 @@
     "0x2027740"
    ],
    "routes": {
-    "swap": 1,
-    "graft": 1
+    "graft": 1,
+    "swap": 1
    }
   },
   "ffec-hudmirror-logic": {
@@ -6422,8 +6784,8 @@
     "0xf15944"
    ],
    "routes": {
-    "skip": 1,
     "swap": 3,
+    "skip": 1,
     "graft": 5
    }
   },
@@ -6483,9 +6845,9 @@
     "0x728d764"
    ],
    "routes": {
+    "skip": 1,
     "graft": 9,
-    "swap": 3,
-    "skip": 1
+    "swap": 3
    }
   },
   "ffec-modstab-logic": {
@@ -6523,9 +6885,9 @@
     "0x8f29f4"
    ],
    "routes": {
-    "skip": 1,
     "swap": 6,
-    "graft": 15
+    "graft": 15,
+    "skip": 1
    }
   },
   "ffec-navdiag-logic": {
@@ -6555,9 +6917,9 @@
     "0x8f29f4"
    ],
    "routes": {
-    "graft": 2,
     "swap": 4,
-    "skip": 7
+    "skip": 7,
+    "graft": 2
    }
   },
   "ffec-partyshare-logic": {
@@ -6676,8 +7038,8 @@
     "0xa0da98"
    ],
    "routes": {
-    "swap": 3,
-    "graft": 2
+    "graft": 2,
+    "swap": 3
    }
   },
   "ffec-scoredungeon-logic": {
@@ -6695,8 +7057,8 @@
     "0xac7738"
    ],
    "routes": {
-    "swap": 2,
-    "graft": 1
+    "graft": 1,
+    "swap": 2
    }
   },
   "ffec-shopcols-logic": {
@@ -6717,8 +7079,8 @@
     "0x1b3cd1c"
    ],
    "routes": {
-    "swap": 3,
-    "graft": 5
+    "graft": 5,
+    "swap": 3
    }
   },
   "ffec-size-logic": {
@@ -6818,8 +7180,8 @@
    ],
    "routes": {
     "graft": 18,
-    "skip": 8,
-    "swap": 9
+    "swap": 9,
+    "skip": 8
    }
   },
   "ffec-storysynopsis-logic": {
@@ -6835,8 +7197,8 @@
     "0x728d764"
    ],
    "routes": {
-    "graft": 2,
-    "swap": 1
+    "swap": 1,
+    "graft": 2
    }
   },
   "ffec-swapspeed-logic": {
@@ -6852,8 +7214,8 @@
     "0xe7279c"
    ],
    "routes": {
-    "swap": 1,
-    "graft": 2
+    "graft": 2,
+    "swap": 1
    }
   },
   "ffec-turbo-logic": {
@@ -6873,8 +7235,8 @@
     "0xf15944"
    ],
    "routes": {
-    "graft": 3,
-    "skip": 1
+    "skip": 1,
+    "graft": 3
    }
   }
  }

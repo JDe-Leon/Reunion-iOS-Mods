@@ -222,6 +222,36 @@ def _passthrough(ret, params):
             return False
     return True
 
+# Native ABI type for one C# type, for the prelude's TYPED vtable trampoline (non-passthrough swap targets).
+# Non-float/non-double stay 'pointer' exactly as the passthrough trampoline treats them (int/enum/ref ride
+# x-registers, so pointer-width pass-through is ABI-identical); only float/double need the v-register type.
+# Small ints map to 'int' to match the mods' own callback declarations (e.g. GetCellSize's int dataIndex).
+_INT32 = {'int', 'int32', 'uint', 'uint32', 'short', 'int16', 'ushort', 'uint16', 'sbyte', 'byte', 'char'}
+_INT64 = {'long', 'int64', 'ulong', 'uint64'}
+def _nattype(t):
+    low = (t or '').strip().lower()
+    if 'double' in low:
+        return 'double'
+    if re.search(r'\b(float|single)\b', low):
+        return 'float'
+    base = (low.split()[0] if low else '').rsplit('.', 1)[-1]   # drop param name/default + namespace
+    if base in ('bool', 'boolean'):
+        return 'bool'
+    if base in _INT32:
+        return 'int'
+    if base in _INT64:
+        return 'int64'
+    return 'pointer'
+def _natsig(ret, params):
+    # A flat native signature {ret, args} the prelude can hand NativeCallback/NativeFunction. Returns None for
+    # by-value struct returns (UniTask/UniTask<T>/FrameData -> x0:x1 or x8-sret): not expressible flat, stays skip.
+    ret = (ret or '').strip()
+    if RE_STRUCT_RET.match(ret):
+        return None
+    r = 'void' if ret.lower() in ('', 'void', 'system.void') else _nattype(ret)
+    args = ['pointer'] + [_nattype(p) for p in (params or [])] + ['pointer']   # this + params + MethodInfo*
+    return {'ret': r, 'args': args}
+
 def load_swap_namemap():
     try:
         m = json.load(open(p('ffec-namemap-swap.json'), encoding='utf-8'))
@@ -237,7 +267,8 @@ def load_swap_namemap():
                 except (KeyError, ValueError, TypeError):
                     continue
                 out[rva] = {'idx': idx, 'argc': o.get('argc'),
-                            'passthrough': _passthrough(o.get('ret'), o.get('params'))}
+                            'passthrough': _passthrough(o.get('ret'), o.get('params')),
+                            'natsig': _natsig(o.get('ret'), o.get('params'))}
     return out
 
 def main():
@@ -387,6 +418,11 @@ def main():
             d['idx'] = sm['idx'] if sm else None
             d['argc'] = sm['argc'] if sm else None
             d['passthrough'] = bool(sm['passthrough']) if sm else None
+            # typed-trampoline signature for non-passthrough swaps the prelude CAN now hook (float/int/pointer);
+            # absent for struct returns (still skip under TXM). Harmless on passthrough rows (fast path wins).
+            ns = sm.get('natsig') if sm else None
+            if ns:
+                d['natsig'] = ns
         return d
     rva_out = {rva: ser_rva(rva, r) for rva, r in sorted(rvas.items())}
     mod_out = {}
@@ -472,10 +508,11 @@ def main():
     # vtable-adapter readiness (swap route)
     swap_rvas = [r for r in rvas.values() if r['route'] == 'swap']
     sw_ready = sum(1 for rva, r in rvas.items() if r['route'] == 'swap' and swap_meta.get(rva) and swap_meta[rva]['passthrough'])
-    sw_typed = sum(1 for rva, r in rvas.items() if r['route'] == 'swap' and swap_meta.get(rva) and not swap_meta[rva]['passthrough'])
+    sw_natsig = sum(1 for rva, r in rvas.items() if r['route'] == 'swap' and swap_meta.get(rva) and not swap_meta[rva]['passthrough'] and swap_meta[rva].get('natsig'))
+    sw_struct = sum(1 for rva, r in rvas.items() if r['route'] == 'swap' and swap_meta.get(rva) and not swap_meta[rva]['passthrough'] and not swap_meta[rva].get('natsig'))
     sw_nomap = sum(1 for rva, r in rvas.items() if r['route'] == 'swap' and not swap_meta.get(rva))
-    print('\n[*] vtable adapter: %d swap RVAs -> %d passthrough-ready (hooked under TXM), %d need typed trampoline (skip under TXM, run on iPad), %d missing from namemap' % (
-        len(swap_rvas), sw_ready, sw_typed, sw_nomap))
+    print('\n[*] vtable adapter: %d swap RVAs -> %d passthrough-ready + %d typed-trampoline (natsig) = %d hooked under TXM; %d struct-return (skip under TXM, run on iPad), %d missing from namemap' % (
+        len(swap_rvas), sw_ready, sw_natsig, sw_ready + sw_natsig, sw_struct, sw_nomap))
     print('\n[*] DELAYED mods owning graftable/swap targets (prime graft colliders):')
     for mod in sorted(colliders, key=lambda m: -(len(colliders[m]['graft']) + len(colliders[m]['swap']))):
         c = colliders[mod]

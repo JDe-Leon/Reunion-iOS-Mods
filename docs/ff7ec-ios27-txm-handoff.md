@@ -140,11 +140,27 @@ logs/UDIDs; `.gitignore` is a whitelist.
 --------------------------------------------------------------------------------
 ## 6. Open work (priority order)
 1. ~~Confirm graft129 on device~~ — DONE 2026-12-03: toggles + steppers persist, mods work in a fight.
-2. **Shop-cols layout bug** (reported this session, NOT yet fixed): `shopcols=5` shows 5 columns but only
-   **1 row** visible (must scroll) with heavy per-row padding. Log: `[shop-cols] ShopSingleProductCell row
-   grown to 5 columns at setup (… height not known yet)`. The horizontal grow works; the vertical grid/row
-   height isn't recomputed for the multi-row case → investigate `diag/ffec-shopcols-logic.js` (the
-   "height not known yet" path — row height needs to be set so rows stack without the stale single-row height).
+2. **Shop-cols layout bug** — FIXED build-side 2026-12-03, DEVICE-TEST PENDING. Symptom: `shopcols=5` shows 5
+   columns but rows keep full height (heavy padding, ~1 row), log `[shop-cols] … row grown … height not known yet`.
+   NOT a logic bug — a graft-coverage bug. Root cause: the row-height `HOOK.replace` is on
+   `ShopProductList.IInfiniteScroller.GetCellSize` (`UF+0x1b3675c`), route=**swap** (VTABLE interface, slot 18).
+   That method returns `float` + takes an `int`, so `passthrough=False`, and the swap adapter's all-pointer
+   trampoline can't carry a v-register return → it was SKIPPED under TXM (`SKIP-swap-needs-typed-trampoline`).
+   So `GetCellSize` never got replaced, `SIZE` was never computed, rows never shrank. (Columns still grew because
+   `RefreshView` is route=graft.) **Fix = the typed trampoline the adapter comment always anticipated:**
+   - `gen_graft_manifest.py` now bakes `natsig {ret,args}` per swap RVA (float/double→v-reg, int→`int`, else
+     `pointer`; `None` for UniTask/FrameData by-value struct returns → those stay skip). `GetCellSize` →
+     `{ret:'float', args:['pointer','pointer','int','pointer']}`.
+   - `ffec-prelude.js` `ensureRec` builds a typed `NativeCallback`/`NativeFunction` from `natsig` when not
+     passthrough (return-value shim is now type-aware); `swapReplace` uses `rec.sret/rec.sargs`.
+   - `retrySwap` now retries past the old ~18 s give-up (20 s @1 s then @3 s, ~10 min ceiling) so a LATE-opening
+     swap class (the shop opens minutes in) still installs. Only adds retries; early successes (menu) unchanged.
+   Verified: graft set byte-identical to graft129 (graft129 IPA still valid, **no re-graft/reinstall** —
+   push the new bundle override only), bundle parses, 48/59 swaps now hook under TXM (was 47). **To test:** push
+   bundle, open a shop with `shopcols=5`; expect short rows that stack, log `vtable-replace … 0x1b3675c` (not SKIP)
+   and `GetCellSize(… ) H -> h`. If the log shows `class never initialized`, the shop opened past the retry
+   ceiling — raise it in `retrySwap`. Only 1 swap RVA was non-passthrough-but-expressible; the other 11 are
+   struct returns (still skip under TXM, run on iPad).
 3. **First real A18 iPhone install/test** — confirm which device graft127/129 ran on; the whole TXM/cold_home
    apparatus is for A18 iOS26-27. iPad (iOS 17.6.1, M1) has no TXM cold-page check (grafts cold pages fine via
    `graft_targets_all.txt`), so an iPad pass does NOT validate A18.

@@ -216,21 +216,30 @@
     if (rec) return rec;
     var ent = gmap(rva);
     if (!ent || ent.idx == null || ent.slot == null) return { bad: 'no-idx/slot' };
-    if (ent.passthrough !== true) return { bad: 'needs-typed-trampoline' };
+    // Trampoline signature. passthrough -> all-pointer (every arg + ret rides an x-register; ABI-identical to
+    // Interceptor, the fast path). Otherwise the manifest's typed `natsig` (float/double on v-registers, ints
+    // matched to the mod's own callback). No natsig and not passthrough = by-value struct return (UniTask/
+    // FrameData) we still can't express flat -> skip under TXM (route stays swap so it runs on the iPad).
+    var sret, sargs;
+    if (ent.passthrough === true) { sret = 'pointer'; sargs = ptrs((ent.argc || 0) + 2); }
+    else if (ent.natsig && ent.natsig.args) { sret = ent.natsig.ret || 'pointer'; sargs = ent.natsig.args; }
+    else return { bad: 'needs-typed-trampoline' };
     var m = ufMod(); if (!m) return { bad: 'no-UF' };
+    var isVoid = (sret === 'void'), isPtr = (sret === 'pointer');
     rec = SWAPREG[rva] = { cbs: [], repl: null, replFn: null, swapped: 0, slots: [], tries: 0, ok: false,
-                           declDone: false, subDone: false, idx: ent.idx, slot: ent.slot, nargs: (ent.argc || 0) + 2 };
+                           declDone: false, subDone: false, idx: ent.idx, slot: ent.slot,
+                           nargs: sargs.length, sret: sret, sargs: sargs };
     rec.orig = m.base.add(parseInt(rva, 16));
-    rec.origFn = new NativeFunction(rec.orig, 'pointer', ptrs(rec.nargs));
+    rec.origFn = new NativeFunction(rec.orig, sret, sargs);
     rec.tramp = new NativeCallback(function () {
       var a = [], i, n = rec.nargs; for (i = 0; i < n; i++) a.push(arguments[i]);
       var cbs = rec.cbs, s;
       for (i = 0; i < cbs.length; i++) { s = cbs[i]; if (s.on && s.cb && s.cb.onEnter) { s.ctx = {}; try { s.cb.onEnter.call(s.ctx, a); } catch (e) {} } }
-      var rv; try { rv = (rec.replFn || rec.origFn).apply(null, a); } catch (e) { rv = ptr(0); }
-      var out = rv, shim = { replace: function (v) { out = ptr(v); }, toString: function () { return rv.toString(); } };
+      var rv; try { rv = (rec.replFn || rec.origFn).apply(null, a); } catch (e) { rv = isPtr ? ptr(0) : 0; }
+      var out = rv, shim = { replace: function (v) { out = isPtr ? ptr(v) : v; }, toString: function () { try { return '' + rv; } catch (e) { return ''; } } };
       for (i = 0; i < cbs.length; i++) { s = cbs[i]; if (s.on && s.cb && s.cb.onLeave) { try { s.cb.onLeave.call(s.ctx || (s.ctx = {}), shim); } catch (e) {} } }
-      return out;
-    }, 'pointer', ptrs(rec.nargs));
+      return isVoid ? undefined : out;
+    }, sret, sargs);
     return rec;
   }
   // return the vtable slot indices of `kl` whose methodPointer == orig. A method that implements an interface
@@ -277,18 +286,22 @@
     }
     return added;
   }
-  // the declaring class may not be initialized at the mod's +5 s install (vtable[slot] != orig yet). Retry the
-  // single scan up to ~20 s, until the first class takes the swap; then stop (late subclasses inherit it).
+  // The declaring class may not be initialized at the mod's +5 s install (vtable[slot] != orig yet), and a
+  // screen can open MINUTES in (the shop -> ShopProductList, GetCellSize). So retry well past the first
+  // seconds: 20 s fast (1 s) then back off to every 3 s, up to a ~10 min ceiling, until the first class takes
+  // the swap (late subclasses inherit it). Only ever ADDS retries past the old 18 s give-up - an early success
+  // sets rec.ok and stops this, so proven early swaps (menu) are unaffected. TXM-clean: pokeSwap reads the
+  // type table and writes only vtable DATA slots, never __text.
   function retrySwap(rva, rec, op, mod, where) {
     if (rec.ok) return;
-    if (rec.tries >= 18) { tlog(op, mod, where, 'swap', 0, 'SKIP-swap-class-never-live'); say('! vtable-' + op + ' ' + where + ' (' + mod + ') class never initialized'); return; }
+    if (rec.tries >= 220) { tlog(op, mod, where, 'swap', 0, 'SKIP-swap-class-never-live'); say('! vtable-' + op + ' ' + where + ' (' + mod + ') class never initialized'); return; }
     rec.tries++;
     setTimeout(function () {
       try {
         if (pokeSwap(rec) > 0) { tlog(op, mod, where, 'swap', 1, 'VTABLE-' + op + '-late[slot=' + rec.slot + ' n=' + rec.swapped + ' try=' + rec.tries + ']'); say('vtable-' + op + ' (late) ' + where + ' (' + mod + ') slot=' + rec.slot + ' classes=' + rec.swapped); }
         else retrySwap(rva, rec, op, mod, where);
       } catch (e) { retrySwap(rva, rec, op, mod, where); }
-    }, 1000);
+    }, rec.tries <= 20 ? 1000 : 3000);
   }
   function swapAttach(rva, cb) {
     var rec = ensureRec(rva), mod = modOf(rva), where = 'UF+' + rva;
@@ -303,7 +316,7 @@
     var rec = ensureRec(rva), mod = modOf(rva), where = 'UF+' + rva;
     if (rec.bad) { tlog('replace', mod, where, 'swap', 0, 'SKIP-swap-' + rec.bad); say('! vtable-replace ' + where + ' (' + mod + ') skipped: ' + rec.bad); return; }
     rec.repl = cbNative;
-    try { rec.replFn = new NativeFunction(ptr(cbNative), 'pointer', ptrs(rec.nargs)); } catch (e) { rec.replFn = null; }
+    try { rec.replFn = new NativeFunction(ptr(cbNative), rec.sret, rec.sargs); } catch (e) { rec.replFn = null; }
     if (!rec.ok) { if (pokeSwap(rec) > 0) { tlog('replace', mod, where, 'swap', 1, 'VTABLE-replace[slot=' + rec.slot + ' n=' + rec.swapped + ']'); say('vtable-replace ' + where + ' (' + mod + ') slot=' + rec.slot + ' classes=' + rec.swapped); } else retrySwap(rva, rec, 'replace', mod, where); }
     else { tlog('replace', mod, where, 'swap', 1, 'VTABLE-replace[reuse slot=' + rec.slot + ' n=' + rec.swapped + ']'); }
   }
